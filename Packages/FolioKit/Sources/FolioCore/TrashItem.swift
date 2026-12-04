@@ -22,6 +22,17 @@ public struct TrashItem: Hashable, Sendable, Identifiable, Codable {
 
     /// What the Trash view shows: a Note's Title, a Notebook's name (a Book's file name without extension).
     public var name: String {
+        Self.name(of: originalPath, kind: kind)
+    }
+
+    /// For a deleted Note, the Notebook and sub-folder it was in (`工作/2026`); `nil` for a Note that was outside
+    /// any Notebook, and for a Notebook or Book.
+    public var originalFolder: String? {
+        guard kind == .note, let note = NotePath(originalPath), let notebook = note.notebook else { return nil }
+        return [notebook, note.subpath].compactMap { $0 }.joined(separator: "/")
+    }
+
+    static func name(of originalPath: String, kind: Kind) -> String {
         let last = (originalPath as NSString).lastPathComponent
         return kind == .notebook ? last : (last as NSString).deletingPathExtension
     }

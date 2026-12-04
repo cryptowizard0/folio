@@ -27,10 +27,7 @@ extension AppStore {
             guard let self else { return }
             switch result {
             case .success(let notebook):
-                let oldPrefix = "Notebooks/\(name)/", newPrefix = "Notebooks/\(notebook.name)/"
-                let reopen = openNote.flatMap { note in
-                    note.id.path.hasPrefix(oldPrefix) ? NoteID(path: newPrefix + note.id.path.dropFirst(oldPrefix.count)) : nil
-                }
+                let reopen = openNote?.id.inRenamedNotebook(name, to: notebook.name)
                 if sidebarSelection == .notebook(name) { sidebarSelection = .notebook(notebook.name) }
                 Task {
                     await self.reloadLists()

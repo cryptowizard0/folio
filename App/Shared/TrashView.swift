@@ -43,13 +43,13 @@ struct TrashRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: icon)
+            Image(systemName: kind.icon)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name)
                     .font(.headline)
                     .lineLimit(1)
-                Text("原位置：\(location)")
+                Text("原位置：\(kind.location)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -65,20 +65,13 @@ struct TrashRow: View {
         .padding(.vertical, 3)
     }
 
-    private var icon: String {
+    /// The kind's icon, and where a restore puts the item: a Note's Notebook (and sub-folder), All notes for a
+    /// Note outside any Notebook, the Notebook list, or the Bookshelf.
+    private var kind: (icon: String, location: String) {
         switch item.kind {
-        case .notebook: "book.closed"
-        case .note: "doc.text"
-        case .book: "book"
+        case .note: ("doc.text", item.originalFolder ?? "全部笔记")
+        case .notebook: ("book.closed", "笔记本")
+        case .book: ("book", "书架")
         }
-    }
-
-    /// Where a restore puts it: the Notebook (and sub-folder) of a Note, or the Notebook list.
-    private var location: String {
-        let directory = (item.originalPath as NSString).deletingLastPathComponent
-        let prefix = "Notebooks/"
-        if item.kind == .book { return "书架" }
-        guard item.kind == .note, directory.hasPrefix(prefix) else { return item.kind == .notebook ? "笔记本" : "全部笔记" }
-        return String(directory.dropFirst(prefix.count))
     }
 }

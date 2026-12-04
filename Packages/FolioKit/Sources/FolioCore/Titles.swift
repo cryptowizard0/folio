@@ -20,12 +20,9 @@ enum Titles {
         return title.isEmpty ? nil : title
     }
 
-    static func untitled(at date: Date, timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyy-MM-dd HH.mm"
-        return "\(untitledPrefix) \(formatter.string(from: date))"
+    /// `无标题 2026-12-04 15.30`, from the clock's current time.
+    static func untitled(_ clock: VaultClock) -> String {
+        "\(untitledPrefix) \(clock.timestamp(.minute))"
     }
 
     /// `base`, or `base 2`, `base 3`, … — the first one not in `taken` (compared case-insensitively,

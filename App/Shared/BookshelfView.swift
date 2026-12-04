@@ -145,7 +145,7 @@ struct BookCover: View {
                     .aspectRatio(2 / 3, contentMode: .fit)
                     .overlay {
                         VStack(spacing: 8) {
-                            Image(systemName: book.format == .pdf ? "doc.richtext" : "book.closed")
+                            Image(systemName: book.format.symbolName)
                                 .font(.title)
                             Text(book.title)
                                 .font(.caption)
@@ -210,7 +210,7 @@ struct BookSearchRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: book.format == .pdf ? "doc.richtext" : "book.closed")
+            Image(systemName: book.format.symbolName)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
                 Text(book.title)
@@ -230,5 +230,15 @@ struct BookSearchRow: View {
         }
         .padding(.vertical, 3)
         .contentShape(Rectangle())
+    }
+}
+
+extension BookFormat {
+    /// The SF Symbol standing in for a Book of this format (no cover, search results).
+    var symbolName: String {
+        switch self {
+        case .pdf: "doc.richtext"
+        case .epub: "book.closed"
+        }
     }
 }

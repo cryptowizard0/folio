@@ -13,7 +13,7 @@ extension Vault {
         }
         return try mutation.withLock {
             let ext = Self.attachmentExtension(fileExtension)
-            let stamp = Self.attachmentTimestamp(clock.now(), timeZone: clock.timeZone)
+            let stamp = clock.timestamp(.second)
             var path: String
             repeat {
                 path = "\(VaultLayout.attachments)/\(stamp)-\(Self.randomSuffix()).\(ext)"
@@ -26,14 +26,6 @@ extension Vault {
     private static func attachmentExtension(_ raw: String) -> String {
         let ext = raw.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
         return !ext.isEmpty && ext.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) ? ext : "png"
-    }
-
-    private static func attachmentTimestamp(_ date: Date, timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter.string(from: date)
     }
 
     private static func randomSuffix() -> String {

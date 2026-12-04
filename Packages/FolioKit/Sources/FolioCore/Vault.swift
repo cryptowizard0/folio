@@ -79,7 +79,7 @@ public final class Vault: Sendable {
             case .notebook(let name): notebook = name
             }
             let directory = try existingNotebookDirectory(notebook)
-            let base = Titles.untitled(at: clock.now(), timeZone: clock.timeZone)
+            let base = Titles.untitled(clock)
             let title = Titles.unique(base, taken: try titles(inNotebookOf: directory))
             let path = layout.notePath(directory: directory, title: title)
             try files.write(Data(), to: layout.url(path))

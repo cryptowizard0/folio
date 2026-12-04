@@ -23,6 +23,13 @@ public struct NoteID: Hashable, Sendable, Codable, Comparable, CustomStringConve
     }
 
     public var description: String { path }
+
+    /// This Note's id after Folio renamed its Notebook `notebook` to `newName`; `nil` if it isn't in that Notebook.
+    public func inRenamedNotebook(_ notebook: String, to newName: String) -> NoteID? {
+        let oldPrefix = "\(VaultLayout.notebooks)/\(notebook)/"
+        guard path.hasPrefix(oldPrefix) else { return nil }
+        return NoteID(path: "\(VaultLayout.notebooks)/\(newName)/" + path.dropFirst(oldPrefix.count))
+    }
     public static func < (a: NoteID, b: NoteID) -> Bool { a.path < b.path }
 }
 

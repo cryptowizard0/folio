@@ -128,7 +128,7 @@ extension Vault {
     /// Call inside `mutation`.
     func saveConflictCopy(_ text: String, of path: String) throws -> NoteID {
         guard let original = NotePath(path) else { throw VaultError.noteNotFound(NoteID(path: path)) }
-        let base = "\(original.title) (\(Self.conflictPrefix) \(Self.conflictTime(clock.now(), clock.timeZone)))"
+        let base = "\(original.title) (\(Self.conflictPrefix) \(clock.timestamp(.minute)))"
         let title = Titles.unique(base, taken: try titles(inNotebookOf: original.directory))
         let copy = layout.notePath(directory: original.directory, title: title)
         try files.write(Data(text.utf8), to: layout.url(copy))
@@ -138,13 +138,6 @@ extension Vault {
 
     static let conflictPrefix = "冲突"
 
-    private static func conflictTime(_ date: Date, _ timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyy-MM-dd HH.mm"
-        return formatter.string(from: date)
-    }
 
     /// The Note files on disk at `path`: everything below it if it's a folder, itself if it's a Note file.
     private func noteFiles(at path: String) -> [String] {
