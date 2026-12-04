@@ -1,7 +1,7 @@
 import SwiftUI
 import FolioCore
 
-/// ⌘K: search Note Titles and bodies. Results are grouped (ticket #6 adds a "书" group below "笔记");
+/// ⌘K: search Note Titles and bodies, and Book titles and authors. Results are grouped ("笔记", then "书");
 /// Note results show a snippet with the match highlighted. Clicking one (or Return on the first) opens it.
 struct SearchView: View {
     @Environment(AppStore.self) private var store
@@ -13,12 +13,16 @@ struct SearchView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("搜索笔记", text: $store.searchQuery)
+                TextField("搜索笔记和书", text: $store.searchQuery)
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($fieldFocused)
                     .onSubmit {
-                        if let first = store.searchResults?.notes.first { store.open(first) }
+                        if let first = store.searchResults?.notes.first {
+                            store.open(first)
+                        } else if let first = store.searchResults?.books.first {
+                            store.open(first)
+                        }
                     }
             }
             .padding(12)
@@ -38,17 +42,27 @@ struct SearchView: View {
                 ContentUnavailableView.search(text: results.query)
             } else {
                 List {
-                    Section("笔记") {
-                        ForEach(results.notes) { hit in
-                            Button { store.open(hit) } label: { NoteSearchRow(hit: hit) }
-                                .buttonStyle(.plain)
+                    if !results.notes.isEmpty {
+                        Section("笔记") {
+                            ForEach(results.notes) { hit in
+                                Button { store.open(hit) } label: { NoteSearchRow(hit: hit) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if !results.books.isEmpty {
+                        Section("书") {
+                            ForEach(results.books) { hit in
+                                Button { store.open(hit) } label: { BookSearchRow(book: hit.book) }
+                                    .buttonStyle(.plain)
+                            }
                         }
                     }
                 }
                 .listStyle(.inset)
             }
         } else {
-            Text("输入关键词搜索笔记的标题和正文")
+            Text("输入关键词搜索笔记的标题和正文，以及书名和作者")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

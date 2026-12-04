@@ -38,6 +38,7 @@ struct NoteListView: View {
         case .allNotes: "全部笔记"
         case .notebook(let name): name
         case .trash: "废纸篓"
+        case .currentlyReading, .bookshelf: "书架" // not shown: the Bookshelf replaces the Note list
         }
     }
 }

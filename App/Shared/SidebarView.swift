@@ -20,6 +20,12 @@ struct SidebarView: View {
                         .modifier(NotebookRowActions(notebook: notebook) { renamingNotebook = notebook.name })
                 }
             }
+            Section("书架") {
+                Label("正在读", systemImage: "book")
+                    .tag(SidebarItem.currentlyReading)
+                Label("全部书籍", systemImage: "books.vertical")
+                    .tag(SidebarItem.bookshelf)
+            }
             Label("废纸篓", systemImage: "trash")
                 .tag(SidebarItem.trash)
         }

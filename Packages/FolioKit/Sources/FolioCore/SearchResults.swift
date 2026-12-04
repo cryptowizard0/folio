@@ -1,15 +1,15 @@
 import Foundation
 
-/// What ⌘K search found, in groups the UI shows one after another.
-/// Extending (#6): add `public internal(set) var books: [BookSearchHit] = []` (Title and author matches only),
-/// fill it in `Vault.search(_:limit:)`, and include it in `isEmpty`.
+/// What ⌘K search found, in groups the UI shows one after another: "笔记", then "书".
 public struct SearchResults: Hashable, Sendable {
     /// The query as searched (trimmed).
     public let query: String
     /// Notes whose Title or body contains the query, best match first.
     public internal(set) var notes: [NoteSearchHit] = []
+    /// Books whose title or author contains the query (never their text or file name); title hits first.
+    public internal(set) var books: [BookSearchHit] = []
 
-    public var isEmpty: Bool { notes.isEmpty }
+    public var isEmpty: Bool { notes.isEmpty && books.isEmpty }
 }
 
 /// A Note that matched, with a snippet around the match.

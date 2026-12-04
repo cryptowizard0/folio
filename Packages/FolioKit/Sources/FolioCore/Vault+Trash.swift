@@ -1,11 +1,9 @@
 import Foundation
 
-/// The Trash: deleting a Note or Notebook moves it into `.Trash/` and records its original path and the
+/// The Trash: deleting a Note, Notebook or Book moves it into `.Trash/` and records its original path and the
 /// deletion time in `.Trash/manifest.json`. Restoring puts it back where it was (re-creating its Notebook,
 /// adding a number suffix on a name clash). Items older than 30 days are purged at launch.
-///
-/// Extending for Books (#6): `deleteBook` = `moveToTrash(bookPath, kind: .book)` plus dropping the Book from
-/// the index; then add `.book` branches to the two `switch item.kind` in `restore(_:)`.
+/// Books: `deleteBook` and the `.book` restore helpers are in `Vault+Books.swift`.
 extension Vault {
     static let trashManifestPath = "\(VaultLayout.trash)/manifest.json"
     static let trashRetention: TimeInterval = 30 * 24 * 60 * 60
@@ -68,6 +66,8 @@ extension Vault {
                 destination = layout.notePath(directory: directory, title: title)
             case .notebook:
                 destination = layout.notebookPath(Titles.unique(item.name, taken: try notebookNames()))
+            case .book:
+                destination = try restoredBookPath(for: item)
             }
 
             try files.move(layout.url(item.trashPath), to: layout.url(destination))
@@ -78,6 +78,7 @@ extension Vault {
             switch item.kind {
             case .note: try indexMovedNote(at: destination)
             case .notebook: try indexNotes(under: destination)
+            case .book: try indexRestoredBook(at: destination)
             }
             return destination
         }

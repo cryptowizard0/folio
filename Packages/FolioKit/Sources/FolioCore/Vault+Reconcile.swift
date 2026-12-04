@@ -66,6 +66,7 @@ extension Vault {
                 try index.remove(paths: removed)
                 changes += removed.map { .noteRemoved(NoteID(path: $0)) }
             }
+            if Self.scopeTouchesBooks(scope) { try reconcileBooks() } // Vault+Books.swift
             return changes
         }
     }

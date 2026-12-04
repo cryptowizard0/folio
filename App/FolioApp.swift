@@ -36,6 +36,7 @@ struct FolioApp: App {
                     .disabled(store.phase != .ready)
             }
             OrganizeCommands(store: store)
+            BookCommands(store: store)
         }
 
         Settings {

@@ -55,6 +55,7 @@ final class NoteIndex: Sendable {
                 CREATE VIRTUAL TABLE note_fts USING fts5(path UNINDEXED, title, body, tokenize='trigram');
                 """)
         }
+        migrator.registerMigration("v2-ticket6-book", migrate: createBookTable) // NoteIndex+Books.swift
         return migrator
     }
 

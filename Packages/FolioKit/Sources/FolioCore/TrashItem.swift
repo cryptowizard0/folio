@@ -1,15 +1,16 @@
 import Foundation
 
-/// Something in the Trash: a deleted Note or Notebook (ticket #6 adds Books).
+/// Something in the Trash: a deleted Note, Notebook or Book.
 ///
 /// On disk: `.Trash/<id>/<original file or folder name>`, listed in `.Trash/manifest.json`.
 /// The manifest is part of the Vault (it syncs), so its format is versioned and only ever extended.
 public struct TrashItem: Hashable, Sendable, Identifiable, Codable {
     /// What was deleted. Decides where a restore goes and what gets re-indexed.
-    /// Extending (#6): add `case book`, then handle it in `Vault.restore(_:)`'s two `switch`es.
     public enum Kind: String, Hashable, Sendable, Codable {
         case note
         case notebook
+        /// A Book file from `Books/` (ticket #6); restored into `Books/`, keeping its Reading position.
+        case book
     }
 
     /// The item's folder name under `.Trash/` (`20261204-153000 周报`); unique within the Trash.
