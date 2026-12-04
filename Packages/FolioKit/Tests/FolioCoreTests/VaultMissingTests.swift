@@ -13,6 +13,7 @@ struct VaultMissingTests {
 
         #expect(throws: VaultError.vaultMissing) { try t.vault.reconcile() }
         #expect(throws: VaultError.vaultMissing) { try t.vault.reconcile(.paths(["Notebooks/工作"])) }
+        #expect(throws: VaultError.vaultMissing) { try t.vault.checkForChanges() }
         #expect(try t.vault.notes(in: .allNotes).map(\.title) == ["周报"])
     }
 

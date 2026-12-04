@@ -2,7 +2,8 @@ import Foundation
 
 /// What a reconcile looks at.
 public enum ReconcileScope: Hashable, Sendable {
-    /// Every Note in the Vault (launch, app becoming active, or the watcher can't say what changed).
+    /// Every Note in the Vault (the watcher can't say what changed). At launch and when the app becomes active,
+    /// reconcile what `checkForChanges()` found instead: it doesn't hold up other Vault calls while it looks.
     case everything
     /// Only these Vault-relative paths (files or folders, existing or not), as reported by `VaultWatcher`.
     /// A folder covers everything below it; a path that no longer exists drops whatever was indexed at or below it.
@@ -10,7 +11,7 @@ public enum ReconcileScope: Hashable, Sendable {
 }
 
 extension Vault {
-    /// The reconciliation entry point (fed by `VaultWatcher` and the launch / became-active scan):
+    /// The reconciliation entry point (fed by `VaultWatcher` and the launch / became-active `checkForChanges()`):
     /// brings the index in line with the files in `scope` and reports what changed.
     ///
     /// - Parameter unsavedEdits: the editor's text for each Note that has edits not yet saved. If such a Note
@@ -21,13 +22,17 @@ extension Vault {
     public func reconcile(_ scope: ReconcileScope, unsavedEdits: [NoteID: String] = [:]) throws -> [VaultChange] {
         try mutation.withLock {
             try ensureVaultIsPresent() // a missing Vault isn't "every Note deleted": keep the index
-            var indexed = try index.modificationTimes()
-            let placeholders = try index.placeholderPaths()
+            let roots = roots(of: scope)
+            var indexed = roots.isEmpty ? [:] : try index.modificationTimes()
+            let placeholders = roots.isEmpty ? [] : try index.placeholderPaths()
             var changes: [VaultChange] = []
-            for root in roots(of: scope) {
-                let indexedHere = indexed.keys.filter { $0 == root || $0.hasPrefix(root + "/") }
+            for root in roots {
+                // What the index has at or below `root` (a Note file's path has nothing below it).
                 var known: [String: Double] = [:]
-                for path in indexedHere { known[path] = indexed.removeValue(forKey: path) }
+                known[root] = indexed.removeValue(forKey: root)
+                if NotePath(root) == nil {
+                    for path in indexed.keys where path.hasPrefix(root + "/") { known[path] = indexed.removeValue(forKey: path) }
+                }
 
                 for path in noteFiles(at: root) {
                     let id = NoteID(path: path)
@@ -102,12 +107,47 @@ extension Vault {
             roots.append(components.joined(separator: "/"))
         }
         if roots.contains(VaultLayout.notebooks) { return [VaultLayout.notebooks] }
-        roots.sort()
+        // Shortest first, so an ancestor is kept before its descendants are looked at. Checking each root's own
+        // ancestors keeps this linear in the number of paths (a launch check can report thousands).
+        roots.sort { ($0.count, $0) < ($1.count, $1) }
+        var kept = Set<String>()
         var result: [String] = []
-        for root in roots where !result.contains(where: { root == $0 || root.hasPrefix($0 + "/") }) {
-            result.append(root)
+        for root in roots {
+            var ancestor = Substring(root)
+            var covered = kept.contains(root)
+            while !covered, let slash = ancestor.lastIndex(of: "/") {
+                ancestor = ancestor[..<slash]
+                covered = kept.contains(String(ancestor))
+            }
+            if !covered {
+                kept.insert(root)
+                result.append(root)
+            }
         }
         return result
+    }
+
+    /// The quick check at launch and whenever the app becomes active: which Note files differ from the index
+    /// (added, modified, removed, or with iCloud conflict versions), plus the Bookshelf. It only reads — it
+    /// doesn't take the mutation lock or touch the index — so the app runs it beside other Vault calls and then
+    /// reconciles just the scope it returns. A full `reconcile(.everything)` would hold up opening and saving
+    /// Notes for as long as it takes to look at every file (about a second for 10,000 Notes).
+    public func checkForChanges() throws -> ReconcileScope {
+        try ensureVaultIsPresent()
+        var indexed = try index.modificationTimes()
+        var changed: Set<String> = [VaultLayout.books, Self.bookStateDirectory] // reconcileBooks is cheap
+        for path in noteFiles(under: VaultLayout.notebooks) {
+            let before = indexed.removeValue(forKey: path)
+            guard let state = try? fileState(at: path) else {
+                changed.insert(path)
+                continue
+            }
+            if state.isStale { try? FileManager.default.startDownloadingUbiquitousItem(at: layout.url(path)) }
+            let differs = state.needsDownload ? before == nil : (state.hasICloudConflicts || before != state.modified)
+            if differs { changed.insert(path) }
+        }
+        changed.formUnion(indexed.keys) // indexed, but gone from disk
+        return .paths(changed)
     }
 
     /// Called by `save` just before it overwrites the Note's file with `body`. If the file changed on disk since

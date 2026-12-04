@@ -311,6 +311,43 @@ struct ReconcileTests {
         #expect(try t.read(id.path) == "云端的内容")
     }
 
+    // MARK: - The check at launch and when the app becomes active
+
+    @Test("启动或切回 App 时的检查只找出磁盘上变了的 Note（新增、修改、删除），不动索引；对账找出的路径和全量对账结果相同")
+    func checkingForChangesFindsOnlyWhatChanged() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/甲.md", "甲", modified: TestClock.date("2026-12-01 09:00:00"))
+        try t.write("Notebooks/工作/乙.md", "乙", modified: TestClock.date("2026-12-01 09:00:00"))
+        try t.write("Notebooks/工作/丙.md", "丙", modified: TestClock.date("2026-12-01 09:00:00"))
+        try t.vault.reconcile()
+        try t.write("Notebooks/工作/甲.md", "甲改过", modified: TestClock.date("2026-12-02 09:00:00"))
+        try t.remove("Notebooks/工作/丙.md")
+        try t.write("Notebooks/散落/丁.md", "丁")
+
+        let scope = try t.vault.checkForChanges()
+
+        guard case .paths(let paths) = scope else { Issue.record("expected paths, got \(scope)"); return }
+        #expect(paths.isSuperset(of: ["Notebooks/工作/甲.md", "Notebooks/工作/丙.md", "Notebooks/散落/丁.md"]))
+        #expect(!paths.contains("Notebooks/工作/乙.md"))
+        #expect(try t.vault.notes(in: .allNotes).map(\.title).sorted() == ["丙", "乙", "甲"])
+
+        #expect(Set(try t.vault.reconcile(scope)) == [
+            .noteModified(NoteID(path: "Notebooks/工作/甲.md")),
+            .noteRemoved(NoteID(path: "Notebooks/工作/丙.md")),
+            .noteAdded(NoteID(path: "Notebooks/散落/丁.md")),
+        ])
+        #expect(try t.vault.reconcile().isEmpty)
+    }
+
+    @Test("磁盘上什么都没变时，检查找出的范围对账后什么都不报告")
+    func checkingAnUnchangedVaultFindsNothing() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/甲.md", "甲")
+        try t.vault.reconcile()
+
+        #expect(try t.vault.reconcile(t.vault.checkForChanges()).isEmpty)
+    }
+
     @Test("不在 iCloud 里的 Note 不需要下载，可以直接打开")
     func aLocalNoteNeedsNoDownload() throws {
         let t = try TestVault()

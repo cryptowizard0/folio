@@ -31,6 +31,15 @@ final class VaultWorker: Sendable {
         }
     }
 
+    /// Runs a read-only `operation` beside the serial queue: it neither waits for nor holds up the calls queued
+    /// there. Only for Vault calls documented as safe to run alongside others, such as `checkForChanges()`.
+    @MainActor
+    func runAlongside<T: Sendable>(_ operation: @escaping @Sendable (Vault) throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async { [vault] in continuation.resume(with: Result { try operation(vault) }) }
+        }
+    }
+
     /// Enqueues `operation` immediately (in call order); `completion` runs on the main actor afterwards.
     @MainActor
     func submit<T: Sendable>(

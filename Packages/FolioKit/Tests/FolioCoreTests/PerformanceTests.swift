@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import FolioCore
+import Synchronization
 
 /// Ticket #8: performance targets checked at the Vault interface on a 10,000-Note Vault made by
 /// `scripts/generate-vault.swift`. Off by default because building and indexing the Vault takes a while;
@@ -43,6 +44,29 @@ struct PerformanceTests {
         #expect(time <= .milliseconds(50), "switching took \(time)")
     }
 
+    /// Spec #1 user story 86 while the app catches up after launch or becoming active: the check for changes runs
+    /// beside the worker's serial queue, so switching Notes isn't held up by it, and the reconcile it hands to the
+    /// queue afterwards is short.
+    @Test("1 万篇 Note 的 Vault 上，切回 App 时检查外部改动：检查期间切换 Note 仍在 50ms 内，之后排进 worker 的对账也在 50ms 内")
+    func checkingForChangesDoesNotHoldUpNoteSwitches() throws {
+        let vault = try LargeVault.shared.get()
+        let ids = try vault.notes(in: .allNotes).map(\.id)
+        let switches = NoteSwitches()
+        let group = DispatchGroup()
+        DispatchQueue.global(qos: .userInitiated).async(group: group) { switches.run(over: ids, in: vault) }
+
+        let scope = try vault.checkForChanges()
+        switches.stop()
+        group.wait()
+        let reconcile = try ContinuousClock().measure { _ = try vault.reconcile(scope) }
+
+        let times = switches.times
+        #expect(times.count >= 10, "only \(times.count) switches ran during the check")
+        let p95 = times.sorted()[min(times.count - 1, times.count * 95 / 100)]
+        #expect(p95 <= .milliseconds(50), "switching during the check: p95 \(p95) over \(times.count) switches")
+        #expect(reconcile <= .milliseconds(50), "reconciling what the check found took \(reconcile)")
+    }
+
     /// First launch on a Mac with no index yet (or after the index was thrown away): the lists fill in once
     /// the background reconcile has read every Note. No spec target; this guards against indexing going
     /// quadratic in the number of Notes (each Note's index write must not scan every other Note).
@@ -58,6 +82,31 @@ struct PerformanceTests {
         #expect(changes.count == LargeVault.noteCount)
         #expect(try vault.notes(in: .allNotes).count == LargeVault.noteCount)
         #expect(time <= .seconds(40), "indexing took \(time)")
+    }
+}
+
+/// Switches Notes (download state, then body: what the app's worker runs) over and over on another thread until
+/// stopped, timing each switch.
+final class NoteSwitches: Sendable {
+    private let stopped = Atomic<Bool>(false)
+    private let samples = Mutex<[Duration]>([])
+
+    var times: [Duration] { samples.withLock { $0 } }
+
+    func stop() { stopped.store(true, ordering: .releasing) }
+
+    func run(over ids: [NoteID], in vault: Vault) {
+        let clock = ContinuousClock()
+        var i = 0
+        while !stopped.load(ordering: .acquiring) {
+            let id = ids[(i * 997) % ids.count]
+            i += 1
+            let time = clock.measure {
+                _ = vault.downloadState(of: id)
+                _ = try? vault.body(of: id)
+            }
+            samples.withLock { $0.append(time) }
+        }
     }
 }
 

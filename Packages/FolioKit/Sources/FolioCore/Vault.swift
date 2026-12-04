@@ -31,7 +31,8 @@ public final class Vault: Sendable {
 
     /// Opens the folder at `root` as a Vault: creates the directory conventions (and Inbox) if needed and
     /// opens the index at `indexURL` as it was left last time. Lists are served from that index immediately;
-    /// call `reconcile()` (in the background) to catch up with changes made while the app wasn't running.
+    /// call `reconcile(checkForChanges())` (in the background) to catch up with changes made while the app wasn't
+    /// running. Throws `.vaultMissing` if there's no folder at `root`.
     public static func open(
         at root: URL, indexURL: URL, clock: VaultClock = .system, downloads: ICloudDownloads = .system
     ) throws -> Vault {
@@ -130,8 +131,8 @@ public final class Vault: Sendable {
     // MARK: - Reconciliation
 
     /// Brings the index in line with the files on disk by comparing modification times, and reports what changed.
-    /// Call it after `open` (in the background) and whenever the app becomes active.
-    /// Same as `reconcile(.everything)`; see `Vault+Reconcile.swift`.
+    /// Same as `reconcile(.everything)`; see `Vault+Reconcile.swift`. After `open` and whenever the app becomes
+    /// active, prefer `reconcile(checkForChanges())`, which doesn't hold up other calls while it looks at every file.
     @discardableResult
     public func reconcile() throws -> [VaultChange] {
         try reconcile(.everything)

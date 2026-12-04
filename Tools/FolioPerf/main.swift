@@ -55,14 +55,46 @@ let vault = try time("Vault.open") { try Vault.open(at: root, indexURL: indexURL
 let notebooks = try time("notebooks()") { try vault.notebooks() }
 let all = try time("notes(.allNotes, .modified)") { try vault.notes(in: .allNotes) }
 print("  → \(notebooks.count) Notebooks, \(all.count) Notes in the index; resident \(Int(residentMB())) MB")
-// Then catch up with the disk in the background (all 10k files on a fresh index).
-let changes = try time("reconcile(.everything)") { try vault.reconcile() }
+// Then catch up with the disk in the background, as AppStore.catchUpWithDisk does: the check beside the worker,
+// then a reconcile of what it found on the worker (all 10k files on a fresh index).
+let launchScope = try time("launch: checkForChanges()") { try vault.checkForChanges() }
+let changes = try time("launch: reconcile(found scope)") { try vault.reconcile(launchScope) }
 print("  → \(changes.count) changes; resident \(Int(residentMB())) MB")
 let listed = try time("notes(.allNotes, .modified) after reconcile") { try vault.notes(in: .allNotes) }
 try time("notes(.allNotes, .title)") { try vault.notes(in: .allNotes, sortedBy: .title) }
 try time("notes(.notebook(\"工作\"))") { try vault.notes(in: .notebook("工作")) }
 try time("trashItems()") { try vault.trashItems() }
 try time("reconcile(.everything), nothing changed") { try vault.reconcile() }
+
+// Launch / app activation as the app does it now: checkForChanges() runs beside the worker's queue, then only the
+// scope it found is reconciled on the queue. The worker is busy only for that second part.
+let scope = try time("checkForChanges(), nothing changed") { try vault.checkForChanges() }
+try time("reconcile(found scope) on the worker") { try vault.reconcile(scope) }
+// Note switches (on another thread, like the worker) while the check runs.
+final class Samples: @unchecked Sendable {
+    let lock = NSLock()
+    var times: [Duration] = []
+    var done = false
+}
+let during = Samples()
+let ids = listed.map(\.id)
+let switcher = Thread {
+    var i = 0
+    while !during.lock.withLock({ during.done }) {
+        let id = ids[(i * 997) % ids.count]
+        i += 1
+        let d = clock.measure {
+            _ = vault.downloadState(of: id)
+            _ = try? vault.body(of: id)
+        }
+        during.lock.withLock { during.times.append(d) }
+    }
+}
+switcher.start()
+try time("checkForChanges() with Note switches alongside") { _ = try vault.checkForChanges() }
+during.lock.withLock { during.done = true }
+Thread.sleep(forTimeInterval: 0.05)
+summary("switch Note during checkForChanges()", during.lock.withLock { during.times })
 
 // Switching Notes: what AppStore.select runs on the Vault worker (download state, then the body).
 var rng = SystemRandomNumberGenerator()

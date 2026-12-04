@@ -13,7 +13,7 @@ struct DownloadingNoteView: View {
 }
 
 /// Ticket #5: changes made outside Folio (Obsidian, Finder, iCloud sync) flow into the lists and the open Note.
-/// Both sources — the VaultWatcher, and the full scan at launch / when the app becomes active — go through
+/// Both sources — the VaultWatcher, and the check at launch / when the app becomes active — go through
 /// `reconcileExternalChanges(_:)`, which calls the Vault's one reconciliation entry point.
 extension AppStore {
     func startWatching(_ root: URL) {
@@ -31,7 +31,22 @@ extension AppStore {
     /// The app became active: catch up with anything the watcher missed while Folio was in the background.
     func appDidBecomeActive() {
         guard phase == .ready else { return }
-        Task { await reconcileExternalChanges(.everything) }
+        Task { await catchUpWithDisk() }
+    }
+
+    /// At launch and on becoming active: the Vault's quick check for changes runs beside the worker's queue, so
+    /// opening, saving and searching Notes aren't held up while it looks at every file; then only what it found
+    /// is reconciled on the queue.
+    func catchUpWithDisk() async {
+        guard let worker, !isCheckingForChanges else { return }
+        isCheckingForChanges = true
+        defer { isCheckingForChanges = false }
+        do {
+            let scope = try await worker.runAlongside { try $0.checkForChanges() }
+            await reconcileExternalChanges(scope)
+        } catch {
+            report(error, "无法同步外部改动")
+        }
     }
 
     /// Reconciles `scope`, telling the Vault about the open Note's unsaved edits, then updates the lists

@@ -8,13 +8,6 @@
   --code-bg: #f6f8fa;
   --link: #0969da;
   --quote: #59636e;
-  --hl-keyword: #cf222e;
-  --hl-string: #0a3069;
-  --hl-number: #0550ae;
-  --hl-comment: #6e7781;
-  --hl-type: #8250df;
-  --hl-title: #6639ba;
-  --hl-attr: #953800;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,13 +18,6 @@
     --code-bg: #262c36;
     --link: #4493f8;
     --quote: #9198a1;
-    --hl-keyword: #ff7b72;
-    --hl-string: #a5d6ff;
-    --hl-number: #79c0ff;
-    --hl-comment: #8b949e;
-    --hl-type: #d2a8ff;
-    --hl-title: #d2a8ff;
-    --hl-attr: #ffa657;
   }
 }
 
@@ -79,15 +65,6 @@ th, td { padding: 0.35em 0.8em; border: 1px solid var(--border); }
 th { font-weight: 600; }
 tr:nth-child(2n) td { background: color-mix(in srgb, var(--code-bg) 60%, transparent); }
 
-/* Code highlighting: highlight.js class names (also produced by code-highlight.js). */
-.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-literal, .hljs-meta .hljs-keyword { color: var(--hl-keyword); }
-.hljs-string, .hljs-regexp, .hljs-meta .hljs-string { color: var(--hl-string); }
-.hljs-number, .hljs-symbol, .hljs-variable, .hljs-template-variable { color: var(--hl-number); }
-.hljs-comment, .hljs-quote, .hljs-meta { color: var(--hl-comment); font-style: italic; }
-.hljs-type, .hljs-class .hljs-title, .hljs-title.class_ { color: var(--hl-type); }
-.hljs-title, .hljs-section, .hljs-title.function_ { color: var(--hl-title); }
-.hljs-attr, .hljs-attribute, .hljs-name, .hljs-tag, .hljs-property, .hljs-params { color: var(--hl-attr); }
-.hljs-addition { color: #1a7f37; }
-.hljs-deletion { color: #cf222e; }
-.hljs-emphasis { font-style: italic; }
-.hljs-strong { font-weight: 600; }
+/* Code highlighting: colours come from the highlight.js theme for the current appearance (github*.min.css);
+   the code block keeps this page's background and spacing. */
+pre code.hljs { padding: 0; background: transparent; }

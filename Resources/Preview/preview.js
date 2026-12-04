@@ -26,16 +26,14 @@ window.folio = (() => {
     }
   }
 
-  // Uses highlight.js when it is bundled; otherwise the small built-in highlighter (code-highlight.js).
+  // highlight.js (highlight.min.js) for the fence's language; plain text without one or for an unknown language.
   function highlightSource(source, language) {
-    if (window.hljs) {
-      try {
-        if (language && window.hljs.getLanguage(language)) {
-          return window.hljs.highlight(source, { language, ignoreIllegals: true }).value;
-        }
-      } catch (_) { /* fall through */ }
-    }
-    return window.folioHighlight ? window.folioHighlight(source, language) : escapeHTML(source);
+    try {
+      if (language && window.hljs && window.hljs.getLanguage(language)) {
+        return window.hljs.highlight(source, { language, ignoreIllegals: true }).value;
+      }
+    } catch (_) { /* fall through */ }
+    return escapeHTML(source);
   }
 
   function escapeHTML(text) {

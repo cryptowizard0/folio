@@ -85,6 +85,8 @@ final class AppStore {
     /// is still downloading from iCloud (the editor shows "下载中" and takes no input).
     var watcher: VaultWatcher?
     var openNoteIsDownloading = false
+    /// A launch / became-active check for changes is running (AppStore+ExternalChanges.swift).
+    var isCheckingForChanges = false
     static let autosaveDelay: Duration = .seconds(1)
 
     // MARK: - Vault lifecycle
@@ -127,7 +129,7 @@ final class AppStore {
             DevLaunch.mark("Vault open, lists shown")
             startWatching(url)
             _ = try? await worker.run { try $0.purgeExpiredTrash() } // Trash items older than 30 days
-            await reconcileExternalChanges(.everything)
+            await catchUpWithDisk()
             DevLaunch.mark("launch reconcile done")
         } catch VaultError.vaultMissing {
             phase = .needsVault(vaultWasMissing: true)
