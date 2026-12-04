@@ -103,7 +103,7 @@ final class AppStore {
         do {
             try VaultBookmark.save(url)
         } catch {
-            errorMessage = "无法记住这个文件夹：\(error.localizedDescription)"
+            report(error, "无法记住这个文件夹")
             return
         }
         Task { await open(url) }
@@ -129,10 +129,25 @@ final class AppStore {
             _ = try? await worker.run { try $0.purgeExpiredTrash() } // Trash items older than 30 days
             await reconcileExternalChanges(.everything)
             DevLaunch.mark("launch reconcile done")
+        } catch VaultError.vaultMissing {
+            phase = .needsVault(vaultWasMissing: true)
         } catch {
             errorMessage = "无法打开 Vault：\(error.localizedDescription)"
             phase = .needsVault(vaultWasMissing: false)
         }
+    }
+
+    /// Shows a failed Vault call as "<message>：<reason>"; if the Vault folder has gone away (moved, renamed or
+    /// deleted while Folio was running), shows the prompt to pick it again instead.
+    func report(_ error: Error, _ message: String) {
+        guard case VaultError.vaultMissing = error else {
+            errorMessage = "\(message)：\(error.localizedDescription)"
+            return
+        }
+        guard phase == .ready else { return }
+        stopWatching()
+        closeNote()
+        phase = .needsVault(vaultWasMissing: true)
     }
 
     func reloadLists() async {
@@ -147,7 +162,7 @@ final class AppStore {
             self.trashItems = trash
             if scope == sidebarSelection.scope { self.notes = notes }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error, "无法读取列表")
         }
         await reloadBooks()
     }
@@ -185,7 +200,7 @@ final class AppStore {
                 wantsTitleFocus = true
                 Task { await self.reloadLists() }
             case .failure(let error):
-                errorMessage = "无法新建笔记：\(error.localizedDescription)"
+                report(error, "无法新建笔记")
             }
         }
     }
@@ -209,7 +224,7 @@ final class AppStore {
                 guard let body else { return }
                 show(note, body: body)
             } catch {
-                errorMessage = "无法打开笔记：\(error.localizedDescription)"
+                report(error, "无法打开笔记")
             }
         }
     }
@@ -264,7 +279,7 @@ final class AppStore {
             case .failure(let error):
                 // Keep the edits; the next autosave retries (with the current id if a rename happened meanwhile).
                 if openNote != nil { hasUnsavedEdits = true }
-                errorMessage = "保存失败：\(error.localizedDescription)"
+                report(error, "保存失败")
             }
         }
     }
@@ -300,7 +315,7 @@ final class AppStore {
                 }
             case .failure(let error):
                 if openNote?.id == note.id { titleDraft = note.title }
-                errorMessage = "无法重命名：\(error.localizedDescription)"
+                report(error, "无法重命名")
             }
         }
     }
@@ -321,7 +336,7 @@ final class AppStore {
                 try images.map { try vault.addAttachment($0.data, fileExtension: $0.fileExtension, to: note.id) }
             }
         } catch {
-            errorMessage = "无法保存图片：\(error.localizedDescription)"
+            report(error, "无法保存图片")
             return []
         }
     }

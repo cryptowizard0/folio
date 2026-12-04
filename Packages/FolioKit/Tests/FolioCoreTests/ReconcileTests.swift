@@ -30,7 +30,7 @@ struct ReconcileTests {
         #expect(try t.vault.notes(in: .allNotes).isEmpty)
     }
 
-    @Test("外部改名的 Note（watcher 报告新旧两个路径）：旧的消失，新的出现，内容不变")
+    @Test("外部改名的 Note（对账新旧两个路径）：旧的消失，新的出现，内容不变")
     func anExternallyRenamedNoteMovesInTheList() throws {
         let t = try TestVault()
         try t.write("Notebooks/工作/周报.md", "本周进展")
@@ -200,6 +200,52 @@ struct ReconcileTests {
         #expect(try t.files(in: "Notebooks/工作") == ["周报.md"])
     }
 
+    @Test("打开的 Note 在外部被删除、有未保存的编辑：本地版本写回原位置，不丢")
+    func anExternallyDeletedNoteKeepsItsUnsavedEdits() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/周报.md", "原文")
+        try t.vault.reconcile()
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+        try t.remove(id.path)
+
+        let changes = try t.vault.reconcile(.paths([id.path]), unsavedEdits: [id: "本地版本"])
+
+        #expect(changes == [.unsavedEditsKept(id)])
+        #expect(try t.read(id.path) == "本地版本")
+        #expect(try t.vault.notes(in: .notebook("工作")).map(\.id) == [id])
+        #expect(try t.vault.reconcile().isEmpty)
+    }
+
+    @Test("打开的 Note 在外部被改名、有未保存的编辑：改名后的 Note 是外部版本，本地版本写回原来的 Title，两边都不丢")
+    func anExternallyRenamedNoteKeepsBothVersions() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/周报.md", "原文")
+        try t.vault.reconcile()
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+        try FileManager.default.moveItem(at: t.url(id.path), to: t.url("Notebooks/工作/月报.md"))
+
+        let changes = try t.vault.reconcile(.paths([id.path, "Notebooks/工作/月报.md"]), unsavedEdits: [id: "本地版本"])
+
+        #expect(Set(changes) == [.unsavedEditsKept(id), .noteAdded(NoteID(path: "Notebooks/工作/月报.md"))])
+        #expect(try t.read(id.path) == "本地版本")
+        #expect(try t.read("Notebooks/工作/月报.md") == "原文")
+    }
+
+    @Test("Notebook 在外部被删除、其中打开的 Note 有未保存的编辑：Note 写回原位置，其余 Note 照常消失")
+    func anExternallyDeletedNotebookKeepsTheNoteWithUnsavedEdits() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/周报.md", "原文")
+        try t.write("Notebooks/工作/月报.md", "别的")
+        try t.vault.reconcile()
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+        try t.remove("Notebooks/工作")
+
+        let changes = try t.vault.reconcile(.paths(["Notebooks/工作"]), unsavedEdits: [id: "本地版本"])
+
+        #expect(Set(changes) == [.unsavedEditsKept(id), .noteRemoved(NoteID(path: "Notebooks/工作/月报.md"))])
+        #expect(try t.vault.notes(in: .allNotes).map(\.id) == [id])
+    }
+
     @Test("外部修改后、对账之前 Folio 就保存了：外部版本另存为 Conflict copy，不被覆盖")
     func savingOverAnUnreconciledExternalEditKeepsBothVersions() throws {
         let t = try TestVault()
@@ -215,6 +261,56 @@ struct ReconcileTests {
         #expect(try t.vault.notes(in: .notebook("工作")).count == 2)
     }
 
+    @Test("iCloud 还没下载的 Note 先只列出 Title，显示下载中；下载完成后对账读入正文")
+    func aNoteNotYetDownloadedIsListedAndReadOnceItLands() throws {
+        let t = try TestVault()
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+        try t.write(id.path, "云端的内容")
+        t.setNotDownloaded(id.path)
+
+        #expect(try t.vault.reconcile() == [.noteAdded(id)])
+        #expect(try t.vault.notes(in: .allNotes).map(\.snippet) == [""])
+        #expect(t.vault.downloadState(of: id) == .downloading)
+
+        t.setNotDownloaded(id.path, false)
+        #expect(t.vault.downloadState(of: id) == .local)
+        #expect(try t.vault.reconcile(.paths([id.path])) == [.noteModified(id)])
+        #expect(try t.vault.notes(in: .allNotes).map(\.snippet) == ["云端的内容"])
+    }
+
+    @Test("iCloud 刚下载完的 Note 在对账之前就被编辑并保存：不算外部修改，不生成 Conflict copy")
+    func savingANoteJustDownloadedIsNotAConflict() throws {
+        let t = try TestVault()
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+        try t.write(id.path, "云端的内容")
+        t.setNotDownloaded(id.path)
+        try t.vault.reconcile()
+        t.setNotDownloaded(id.path, false)
+
+        #expect(try t.vault.body(of: id) == "云端的内容")
+        try t.vault.save("云端的内容，加上本地的修改", to: id)
+
+        #expect(try t.files(in: "Notebooks/工作") == ["周报.md"])
+        #expect(try t.read(id.path) == "云端的内容，加上本地的修改")
+        #expect(try t.vault.reconcile().isEmpty)
+    }
+
+    @Test("iCloud 刚下载完的 Note 带着未保存的编辑对账：读入下载的内容，不生成 Conflict copy")
+    func reconcilingANoteJustDownloadedWithUnsavedEditsIsNotAConflict() throws {
+        let t = try TestVault()
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+        try t.write(id.path, "云端的内容")
+        t.setNotDownloaded(id.path)
+        try t.vault.reconcile()
+        t.setNotDownloaded(id.path, false)
+
+        let changes = try t.vault.reconcile(.paths([id.path]), unsavedEdits: [id: "云端的内容，加上本地的修改"])
+
+        #expect(changes == [.noteModified(id)])
+        #expect(try t.files(in: "Notebooks/工作") == ["周报.md"])
+        #expect(try t.read(id.path) == "云端的内容")
+    }
+
     @Test("不在 iCloud 里的 Note 不需要下载，可以直接打开")
     func aLocalNoteNeedsNoDownload() throws {
         let t = try TestVault()
@@ -223,7 +319,7 @@ struct ReconcileTests {
         #expect(t.vault.downloadState(of: note.id) == .local)
     }
 
-    @Test("watcher 报告 Vault 根目录变化时，对账整个 Vault")
+    @Test("外部改动落在 Vault 根目录时，对账整个 Vault")
     func aChangeAtTheVaultRootReconcilesEverything() throws {
         let t = try TestVault()
         try t.write("Notebooks/工作/周报.md", "x")

@@ -9,6 +9,9 @@ struct IndexedNote: Sendable {
     var snippet: String
     var modified: Double
     var body: String
+    var tags: [String] = []
+    /// Listed before iCloud downloaded the file: title only, no text yet (see `Vault.indexPlaceholder`).
+    var isPlaceholder = false
 }
 
 /// The local SQLite index (not synced; one per device). It's a cache: if it can't be opened or
@@ -49,7 +52,7 @@ final class NoteIndex: Sendable {
                   title    TEXT NOT NULL,
                   snippet  TEXT NOT NULL,
                   modified REAL NOT NULL,
-                  tags     TEXT NOT NULL DEFAULT '[]'  -- front matter tags (JSON); filled once a ticket needs them
+                  tags     TEXT NOT NULL DEFAULT '[]'  -- front matter tags (JSON array)
                 );
                 CREATE INDEX note_notebook_modified ON note(notebook, modified DESC);
                 CREATE VIRTUAL TABLE note_fts USING fts5(path UNINDEXED, title, body, tokenize='trigram');
@@ -67,6 +70,15 @@ final class NoteIndex: Sendable {
                 DROP TABLE fts_paths;
                 """)
         }
+        migrator.registerMigration("v4-review-note-placeholder") { db in
+            // Remembers which entries were listed before iCloud downloaded the file, so the first edit after the
+            // download lands isn't mistaken for a collision with an external edit.
+            try db.execute(sql: "ALTER TABLE note ADD COLUMN placeholder INTEGER NOT NULL DEFAULT 0")
+        }
+        migrator.registerMigration("v5-review-note-tags") { db in
+            // The tags column was never filled: re-read every Note on the next reconcile.
+            try db.execute(sql: "DELETE FROM note; DELETE FROM note_fts")
+        }
         return migrator
     }
 
@@ -80,11 +92,14 @@ final class NoteIndex: Sendable {
                 arguments: [note.path, note.title, note.body])
             try db.execute(
                 sql: """
-                    INSERT INTO note (path, notebook, title, snippet, modified, fts_rowid) VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO note (path, notebook, title, snippet, modified, fts_rowid, placeholder, tags)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(path) DO UPDATE SET notebook = excluded.notebook, title = excluded.title,
-                      snippet = excluded.snippet, modified = excluded.modified, fts_rowid = excluded.fts_rowid
+                      snippet = excluded.snippet, modified = excluded.modified, fts_rowid = excluded.fts_rowid,
+                      placeholder = excluded.placeholder, tags = excluded.tags
                     """,
-                arguments: [note.path, note.notebook, note.title, note.snippet, note.modified, db.lastInsertedRowID])
+                arguments: [note.path, note.notebook, note.title, note.snippet, note.modified, db.lastInsertedRowID,
+                            note.isPlaceholder, Self.encodeTags(note.tags)])
         }
     }
 
@@ -139,6 +154,17 @@ final class NoteIndex: Sendable {
         }
     }
 
+    /// Paths of the Notes listed as placeholders (iCloud hasn't downloaded them yet).
+    func placeholderPaths() throws -> Set<String> {
+        try db.read { db in Set(try String.fetchAll(db, sql: "SELECT path FROM note WHERE placeholder")) }
+    }
+
+    func isPlaceholder(at path: String) throws -> Bool {
+        try db.read { db in
+            try Bool.fetchOne(db, sql: "SELECT placeholder FROM note WHERE path = ?", arguments: [path]) ?? false
+        }
+    }
+
     static func note(from row: Row) -> Note {
         let path: String = row["path"]
         let notebook: String? = row["notebook"]
@@ -148,7 +174,17 @@ final class NoteIndex: Sendable {
             notebook: notebook,
             subpath: NotePath(path)?.subpath,
             snippet: row["snippet"],
-            modified: Date(timeIntervalSince1970: row["modified"])
+            modified: Date(timeIntervalSince1970: row["modified"]),
+            tags: decodeTags(row["tags"])
         )
+    }
+
+    /// The `tags` column holds a JSON array of strings.
+    private static func encodeTags(_ tags: [String]) -> String {
+        (try? JSONEncoder().encode(tags)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+    }
+
+    private static func decodeTags(_ json: String?) -> [String] {
+        json.flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) } ?? []
     }
 }

@@ -55,6 +55,38 @@ struct MoveNoteTests {
         #expect(FileManager.default.fileExists(atPath: resolved.path))
     }
 
+    @Test("子文件夹里的 Note 和散落 Note 移进 Notebook 后，正文里指向 Attachment 和其他本地文件的相对链接改写成新位置下的路径，修改时间不变")
+    func relativeLinksAreRewrittenWhenTheFolderDepthChanges() throws {
+        let t = try TestVault()
+        try t.write("Attachments/a.png", "png")
+        try t.write("Attachments/我的 图.png", "png")
+        try t.write("Notebooks/工作/2026/Q1/参考.md", "参考")
+        try t.write("Notebooks/工作/2026/Q1/周报.md", """
+            ![图](../../../../Attachments/a.png "说明") 见 [参考](参考.md)，[外链](https://example.com/a.png)，[锚点](#标题)
+            <img src="../../../../Attachments/a.png" width="200"> ![空格](<../../../../Attachments/我的 图.png>) ![编码](../../../../Attachments/%E6%88%91%E7%9A%84%20%E5%9B%BE.png)
+            ```
+            ![代码块里的不改](../../../../Attachments/a.png)
+            ```
+            """, modified: TestClock.date("2026-12-01 09:00:00"))
+        try t.write("Notebooks/散落.md", "![](../Attachments/a.png)")
+        try t.mkdir("Notebooks/读书笔记")
+        try t.vault.reconcile()
+
+        let deep = try t.vault.move(NoteID(path: "Notebooks/工作/2026/Q1/周报.md"), to: "读书笔记")
+        let loose = try t.vault.move(NoteID(path: "Notebooks/散落.md"), to: "读书笔记")
+
+        #expect(try t.vault.body(of: deep.id) == """
+            ![图](../../Attachments/a.png "说明") 见 [参考](../工作/2026/Q1/参考.md)，[外链](https://example.com/a.png)，[锚点](#标题)
+            <img src="../../Attachments/a.png" width="200"> ![空格](<../../Attachments/我的 图.png>) ![编码](../../Attachments/%E6%88%91%E7%9A%84%20%E5%9B%BE.png)
+            ```
+            ![代码块里的不改](../../../../Attachments/a.png)
+            ```
+            """)
+        #expect(deep.modified == TestClock.date("2026-12-01 09:00:00"))
+        #expect(try t.vault.body(of: loose.id) == "![](../../Attachments/a.png)")
+        #expect(try t.vault.reconcile().isEmpty)
+    }
+
     @Test("移到在外部被删掉的 Inbox 时自动重建 Inbox；移到不存在的其他 Notebook 会报错")
     func movingIntoAMissingNotebook() throws {
         let t = try TestVault()

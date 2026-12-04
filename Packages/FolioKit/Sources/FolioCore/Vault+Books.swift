@@ -25,6 +25,7 @@ extension Vault {
         }
         let id = try files.reading(source) { try BookID.of(fileAt: $0) }
         return try mutation.withLock {
+            try ensureVaultIsPresent()
             try reconcileBooks() // a copy may have synced in from another device since the last reconcile
             if let existing = try index.indexedBook(id) { return .alreadyOnShelf(existing.book) }
             let path = try uniqueBookPath(named: source.deletingPathExtension().lastPathComponent,
@@ -60,11 +61,8 @@ extension Vault {
 
     /// Call before opening a Book: if iCloud hasn't downloaded it yet, starts the download and returns
     /// `.downloading`; the watcher reports the path when it lands.
-    public func downloadState(ofBook id: BookID) throws -> NoteDownloadState {
-        let url = try fileURL(of: id)
-        guard let state = try? NoteFileState(url) else { return .local }
-        if state.isStale || state.needsDownload { try? FileManager.default.startDownloadingUbiquitousItem(at: url) }
-        return state.needsDownload ? .downloading : .local
+    public func downloadState(ofBook id: BookID) throws -> DownloadState {
+        downloadState(at: try book(id).path)
     }
 
     // MARK: - Reading state
@@ -280,37 +278,5 @@ extension Vault {
             try index.updateBookState(id, state, stateModified: bookStateModificationTime(id))
             return state
         }
-    }
-}
-
-extension CoordinatedFiles {
-    /// Runs `body` with coordinated read access to the file (iCloud may make it wait).
-    func reading<T>(_ url: URL, _ body: (URL) throws -> T) throws -> T {
-        var coordinationError: NSError?
-        var result: Result<T, Error>?
-        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { url in
-            result = Result { try body(url) }
-        }
-        if let coordinationError { throw coordinationError }
-        guard let result else { throw CocoaError(.fileReadUnknown) }
-        return try result.get()
-    }
-
-    /// Copies a file into the Vault (coordinated on both sides). The destination must not exist.
-    func copy(_ source: URL, to destination: URL) throws {
-        var coordinationError: NSError?
-        var copyError: Error?
-        NSFileCoordinator(filePresenter: nil).coordinate(
-            readingItemAt: source, options: [], writingItemAt: destination, options: [.forReplacing],
-            error: &coordinationError
-        ) { source, destination in
-            do {
-                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try FileManager.default.copyItem(at: source, to: destination)
-            } catch {
-                copyError = error
-            }
-        }
-        if let error = coordinationError ?? copyError { throw error }
     }
 }

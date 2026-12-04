@@ -52,6 +52,7 @@ extension Vault {
     @discardableResult
     public func restore(_ id: TrashItem.ID) throws -> String {
         try mutation.withLock {
+            try ensureVaultIsPresent()
             var manifest = try readTrashManifest()
             guard let item = manifest.items.first(where: { $0.id == id }),
                   FileManager.default.fileExists(atPath: layout.url(item.trashPath).path)
@@ -153,18 +154,5 @@ extension Vault {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try files.write(try encoder.encode(manifest), to: layout.url(Self.trashManifestPath))
-    }
-}
-
-extension CoordinatedFiles {
-    /// Permanently deletes a file or folder (coordinated). Missing items are ignored.
-    func remove(_ url: URL) throws {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
-        var coordinationError: NSError?
-        var removeError: Error?
-        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: [.forDeleting], error: &coordinationError) { url in
-            do { try FileManager.default.removeItem(at: url) } catch { removeError = error }
-        }
-        if let error = coordinationError ?? removeError { throw error }
     }
 }

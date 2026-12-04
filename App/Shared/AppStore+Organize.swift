@@ -15,7 +15,7 @@ extension AppStore {
                 sidebarSelection = .notebook(notebook.name)
                 Task { await self.reloadLists() }
             case .failure(let error):
-                errorMessage = "无法新建笔记本：\(error.localizedDescription)"
+                report(error, "无法新建笔记本")
             }
         }
     }
@@ -40,7 +40,7 @@ extension AppStore {
                     }
                 }
             case .failure(let error):
-                errorMessage = "无法重命名笔记本：\(error.localizedDescription)"
+                report(error, "无法重命名笔记本")
             }
         }
     }
@@ -56,7 +56,7 @@ extension AppStore {
                 if sidebarSelection == .notebook(name) { sidebarSelection = .allNotes }
                 Task { await self.reloadLists() }
             case .failure(let error):
-                errorMessage = "无法删除笔记本：\(error.localizedDescription)"
+                report(error, "无法删除笔记本")
             }
         }
     }
@@ -80,7 +80,7 @@ extension AppStore {
                 }
                 Task { await self.reloadLists() }
             case .failure(let error):
-                errorMessage = "无法移动笔记：\(error.localizedDescription)"
+                report(error, "无法移动笔记")
             }
         }
     }
@@ -95,7 +95,7 @@ extension AppStore {
                 if openNote?.id == id { closeNote() }
                 Task { await self.reloadLists() }
             case .failure(let error):
-                errorMessage = "无法删除笔记：\(error.localizedDescription)"
+                report(error, "无法删除笔记")
             }
         }
     }
@@ -105,7 +105,7 @@ extension AppStore {
         let pinned = !note.isPinned
         worker.submit({ try $0.setPinned(pinned, for: note.id) }) { [weak self] result in
             guard let self else { return }
-            if case .failure(let error) = result { errorMessage = "无法置顶：\(error.localizedDescription)" }
+            if case .failure(let error) = result { report(error, "无法置顶") }
             Task { await self.reloadLists() }
         }
     }
@@ -116,7 +116,7 @@ extension AppStore {
         guard let worker else { return }
         worker.submit({ try $0.restore(item.id) }) { [weak self] result in
             guard let self else { return }
-            if case .failure(let error) = result { errorMessage = "无法恢复：\(error.localizedDescription)" }
+            if case .failure(let error) = result { report(error, "无法恢复") }
             Task { await self.reloadLists() }
         }
     }
@@ -125,7 +125,7 @@ extension AppStore {
         guard let worker else { return }
         worker.submit({ try $0.emptyTrash() }) { [weak self] result in
             guard let self else { return }
-            if case .failure(let error) = result { errorMessage = "无法清空废纸篓：\(error.localizedDescription)" }
+            if case .failure(let error) = result { report(error, "无法清空废纸篓") }
             Task { await self.reloadLists() }
         }
     }
@@ -149,7 +149,7 @@ extension AppStore {
                 guard !Task.isCancelled, query == searchQuery else { return }
                 searchResults = results
             } catch {
-                errorMessage = "搜索失败：\(error.localizedDescription)"
+                report(error, "搜索失败")
             }
         }
     }

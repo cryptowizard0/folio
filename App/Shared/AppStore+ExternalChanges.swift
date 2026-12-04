@@ -45,7 +45,7 @@ extension AppStore {
             let changes = try await worker.run { try $0.reconcile(scope, unsavedEdits: unsaved) }
             await apply(changes, unsavedEdits: unsaved)
         } catch {
-            errorMessage = "无法同步外部改动：\(error.localizedDescription)"
+            report(error, "无法同步外部改动")
         }
         await reloadLists()
     }
@@ -69,10 +69,11 @@ extension AppStore {
         for change in changes {
             switch change {
             case .noteRemoved(open.id):
-                // Deleted or renamed elsewhere (a rename arrives as remove + add): the old path is gone.
+                // Deleted or renamed elsewhere (a rename arrives as remove + add) with nothing unsaved: the old
+                // path is gone. With unsaved edits the Vault keeps the Note instead (`.unsavedEditsKept`).
                 closeNote()
                 return
-            case .conflictCopyCreated(_, of: open.id):
+            case .conflictCopyCreated(_, of: open.id), .unsavedEditsKept(open.id):
                 // The Vault saved the text we sent; anything typed since is still unsaved.
                 if let sent = unsavedEdits[open.id], sent == body { hasUnsavedEdits = false }
             default:
@@ -94,7 +95,7 @@ extension AppStore {
             show(note, body: body)
             titleDraft = draft // keep an uncommitted title edit
         } catch {
-            errorMessage = "无法重新载入笔记：\(error.localizedDescription)"
+            report(error, "无法重新载入笔记")
         }
     }
 }

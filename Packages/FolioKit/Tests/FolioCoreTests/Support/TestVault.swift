@@ -29,6 +29,11 @@ final class TestClock: Sendable {
     }
 }
 
+/// A thread-safe set of absolute paths.
+final class PathSet: Sendable {
+    let paths = Mutex<Set<String>>([])
+}
+
 /// A fresh temporary directory used as the Vault, plus a separate directory for the index.
 /// Real file system, real SQLite. Removed on deinit.
 final class TestVault {
@@ -37,6 +42,8 @@ final class TestVault {
     let clock = TestClock()
     private(set) var vault: Vault!
     private let base: URL
+    /// Absolute paths of the files simulated as "in iCloud, not downloaded yet".
+    private let notDownloaded = PathSet()
 
     init() throws {
         base = FileManager.default.temporaryDirectory
@@ -55,7 +62,18 @@ final class TestVault {
     /// Closes the current Vault and opens the same folder again with the same index (like an app relaunch).
     func reopen() throws {
         vault = nil
-        vault = try Vault.open(at: root, indexURL: indexURL, clock: clock.vaultClock)
+        let notDownloaded = self.notDownloaded
+        let downloads = ICloudDownloads { url in
+            notDownloaded.paths.withLock { $0.contains(url.standardizedFileURL.path) } ? true : nil
+        }
+        vault = try Vault.open(at: root, indexURL: indexURL, clock: clock.vaultClock, downloads: downloads)
+    }
+
+    /// Simulates iCloud: the file at `relativePath` is (`false`) or isn't yet (`true`) downloaded to this Mac.
+    /// Reading it still works here; in the app it would block until the download lands.
+    func setNotDownloaded(_ relativePath: String, _ notDownloaded: Bool = true) {
+        let path = url(relativePath).standardizedFileURL.path
+        self.notDownloaded.paths.withLock { if notDownloaded { $0.insert(path) } else { $0.remove(path) } }
     }
 
     // MARK: - Simulated external tools (Finder, Obsidian, iCloud)

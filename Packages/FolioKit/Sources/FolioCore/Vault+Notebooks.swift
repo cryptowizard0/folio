@@ -10,10 +10,10 @@ extension Vault {
     @discardableResult
     public func createNotebook(named name: String) throws -> Notebook {
         try mutation.withLock {
+            try ensureVaultIsPresent()
             let wanted = Titles.sanitize(name) ?? Self.defaultNotebookName
             let unique = Titles.unique(wanted, taken: try notebookNames())
-            try FileManager.default.createDirectory(
-                at: layout.url(layout.notebookPath(unique)), withIntermediateDirectories: true)
+            try files.createDirectory(layout.url(layout.notebookPath(unique)))
             return Notebook(name: unique)
         }
     }
@@ -55,7 +55,7 @@ extension Vault {
     /// placeholder (as reconcile does) instead of being read, which would block until the download lands.
     @discardableResult
     func indexMovedNote(at path: String) throws -> Note {
-        let state = try NoteFileState(layout.url(path))
+        let state = try fileState(at: path)
         if state.needsDownload {
             try? FileManager.default.startDownloadingUbiquitousItem(at: layout.url(path))
             try indexPlaceholder(at: path, modified: state.modified)

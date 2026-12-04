@@ -19,17 +19,8 @@ extension Vault {
                 path = "\(VaultLayout.attachments)/\(stamp)-\(Self.randomSuffix()).\(ext)"
             } while FileManager.default.fileExists(atPath: layout.url(path).path)
             try files.write(data, to: layout.url(path))
-            return Self.relativePath(to: path, from: note.directory)
+            return RelativeLinks.relativePath(to: path, from: note.directory)
         }
-    }
-
-    /// `to` relative to the directory `from`; both Vault-relative.
-    static func relativePath(to path: String, from directory: String) -> String {
-        let target = path.split(separator: "/")
-        let base = directory.split(separator: "/")
-        let common = zip(target, base).prefix { $0 == $1 }.count
-        let ups = Array(repeating: "..", count: base.count - common)
-        return (ups + target.dropFirst(common).map(String.init)).joined(separator: "/")
     }
 
     private static func attachmentExtension(_ raw: String) -> String {

@@ -49,7 +49,7 @@ extension AppStore {
                 }
             }
         } catch {
-            errorMessage = "无法读取书架：\(error.localizedDescription)"
+            report(error, "无法读取书架")
         }
     }
 
@@ -73,7 +73,7 @@ extension AppStore {
                 } catch BookError.unsupportedFormat {
                     unsupported.append(url.lastPathComponent)
                 } catch {
-                    errorMessage = "无法导入「\(url.lastPathComponent)」：\(error.localizedDescription)"
+                    report(error, "无法导入「\(url.lastPathComponent)」")
                 }
             }
             await reloadBooks()
@@ -136,7 +136,7 @@ extension AppStore {
             case .success:
                 Task { await self.reloadBooks() } // last read time → Currently reading order
             case .failure(let error):
-                errorMessage = "无法保存阅读位置：\(error.localizedDescription)"
+                report(error, "无法保存阅读位置")
             }
         }
     }
@@ -155,7 +155,7 @@ extension AppStore {
             shelf.openBookURL = url
             await reloadBooks()
         } catch {
-            errorMessage = "无法打开「\(book.title)」：\(error.localizedDescription)"
+            report(error, "无法打开「\(book.title)」")
             closeBook()
         }
     }
@@ -166,7 +166,7 @@ extension AppStore {
         guard let worker else { return }
         worker.submit({ try $0.setFinished(finished, for: book.id) }) { [weak self] result in
             guard let self else { return }
-            if case .failure(let error) = result { errorMessage = "无法标记读完：\(error.localizedDescription)" }
+            if case .failure(let error) = result { report(error, "无法标记读完") }
             Task { await self.reloadBooks() }
         }
     }
@@ -177,7 +177,7 @@ extension AppStore {
         if shelf.openBook?.id == book.id { closeBook() }
         worker.submit({ try $0.deleteBook(book.id) }) { [weak self] result in
             guard let self else { return }
-            if case .failure(let error) = result { errorMessage = "无法删除书：\(error.localizedDescription)" }
+            if case .failure(let error) = result { report(error, "无法删除书") }
             Task { await self.reloadLists() }
         }
     }

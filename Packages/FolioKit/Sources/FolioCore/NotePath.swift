@@ -23,6 +23,14 @@ struct NotePath: Sendable {
         self.subpath = components.count > 1 ? components.dropFirst().joined(separator: "/") : nil
     }
 
+    /// The Notebook a Vault-relative directory belongs to (`Notebooks/工作/2026` → `工作`); `nil` for `Notebooks`
+    /// itself or a directory outside it.
+    static func notebook(ofDirectory directory: String) -> String? {
+        let components = directory.split(separator: "/", omittingEmptySubsequences: true)
+        guard components.count >= 2, components[0] == VaultLayout.notebooks, !components[1].hasPrefix(".") else { return nil }
+        return String(components[1])
+    }
+
     /// The Vault-relative directory that contains the file.
     var directory: String {
         (path as NSString).deletingLastPathComponent

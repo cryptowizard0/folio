@@ -47,6 +47,8 @@ public struct Note: Hashable, Sendable, Identifiable {
     public let snippet: String
     /// The file's modification date.
     public let modified: Date
+    /// The `tags` from the Note's front matter (read only; not shown in the MVP).
+    public let tags: [String]
     /// Pinned Notes come first in every list. Stored in `.folio/pins.json`, not in the file or the index.
     public internal(set) var isPinned = false
 }
@@ -60,6 +62,9 @@ public enum VaultChange: Hashable, Sendable {
     /// A version that lost — an external edit that collided with unsaved edits, or an iCloud conflict
     /// version — was saved as the Conflict copy `copy` next to `original`, which keeps the local text.
     case conflictCopyCreated(NoteID, of: NoteID)
+    /// The Note was deleted or renamed outside Folio while it had unsaved edits: the local text was written back
+    /// at its path (a rename's new file keeps the external version), so the open editor can carry on.
+    case unsavedEditsKept(NoteID)
 }
 
 public enum VaultError: Error, Equatable, Sendable {
@@ -68,4 +73,7 @@ public enum VaultError: Error, Equatable, Sendable {
     /// Inbox can't be renamed or deleted in Folio.
     case inboxIsProtected
     case trashItemNotFound(String)
+    /// The Vault folder (or its `Notebooks/`) is gone: moved, renamed or deleted while the app was running, or an
+    /// unmounted disk. Nothing was changed and the index was kept; ask the user to pick the Vault again.
+    case vaultMissing
 }

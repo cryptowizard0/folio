@@ -58,6 +58,51 @@ struct SaveNoteTests {
         #expect(try t.read(id.path) == "---\ntags: [a, b]\n---\n改过的正文")
     }
 
+    @Test("以分隔线开头、中间没有 key: value 的正文不当作 front matter，编辑时完整可见，保存后原样写回")
+    func aBodyStartingWithAThematicBreakIsNotFrontMatter() throws {
+        let t = try TestVault()
+        let note = try t.vault.createNote(in: .allNotes)
+        let text = "---\n第一段：不是 YAML 的普通文字\n\n---\n第二段"
+
+        try t.vault.save(text, to: note.id)
+
+        #expect(try t.vault.body(of: note.id) == text)
+        #expect(try t.read(note.id.path) == text)
+        #expect(try t.vault.notes(in: .allNotes).first?.snippet == "--- 第一段：不是 YAML 的普通文字 --- 第二段")
+    }
+
+    @Test("front matter 的开头必须正好是一行 ---，其中是 key: value 行（可带列表、注释和空行）")
+    func frontMatterNeedsYAMLKeys() throws {
+        let t = try TestVault()
+        let yaml = "---\n# Obsidian 写的\naliases:\n  - 别名\ntags: [a]\n\n---\n正文"
+        let indented = " ---\ntags: [a]\n---\n正文"
+        try t.write("Notebooks/工作/有.md", yaml)
+        try t.write("Notebooks/工作/缩进.md", indented)
+        try t.vault.reconcile()
+
+        #expect(try t.vault.body(of: NoteID(path: "Notebooks/工作/有.md")) == "正文")
+        #expect(try t.vault.body(of: NoteID(path: "Notebooks/工作/缩进.md")) == indented)
+    }
+
+    @Test("front matter 里只读 tags：行内数组、YAML 列表、逗号或空格分隔的写法都读进索引，其余字段不读，文件不改")
+    func tagsAreReadFromFrontMatter() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/数组.md", "---\ntitle: x\ntags: [读书, \"笔记\", '#摘录']\n---\n正文")
+        try t.write("Notebooks/工作/列表.md", "---\ntags:\n  - 读书\n  - \"#笔记\"\naliases: [别名]\n---\n正文")
+        try t.write("Notebooks/工作/单行.md", "---\ntags: 读书, 笔记 摘录\n---\n正文")
+        try t.write("Notebooks/工作/单个.md", "---\ntag: 读书\n---\n正文")
+        try t.write("Notebooks/工作/没有.md", "正文")
+        try t.vault.reconcile()
+
+        let tags = Dictionary(uniqueKeysWithValues: try t.vault.notes(in: .allNotes).map { ($0.title, $0.tags) })
+        #expect(tags == ["数组": ["读书", "笔记", "摘录"], "列表": ["读书", "笔记"], "单行": ["读书", "笔记", "摘录"],
+                         "单个": ["读书"], "没有": []])
+
+        let saved = try t.vault.save("新正文", to: NoteID(path: "Notebooks/工作/数组.md"))
+        #expect(saved.tags == ["读书", "笔记", "摘录"])
+        #expect(try t.read("Notebooks/工作/数组.md") == "---\ntitle: x\ntags: [读书, \"笔记\", '#摘录']\n---\n新正文")
+    }
+
     @Test("正文里的一级标题不影响 Title")
     func aHeadingInTheBodyDoesNotChangeTheTitle() throws {
         let t = try TestVault()

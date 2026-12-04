@@ -20,7 +20,9 @@ extension Vault {
     @discardableResult
     public func reconcile(_ scope: ReconcileScope, unsavedEdits: [NoteID: String] = [:]) throws -> [VaultChange] {
         try mutation.withLock {
+            try ensureVaultIsPresent() // a missing Vault isn't "every Note deleted": keep the index
             var indexed = try index.modificationTimes()
+            let placeholders = try index.placeholderPaths()
             var changes: [VaultChange] = []
             for root in roots(of: scope) {
                 let indexedHere = indexed.keys.filter { $0 == root || $0.hasPrefix(root + "/") }
@@ -31,7 +33,7 @@ extension Vault {
                     let id = NoteID(path: path)
                     let url = layout.url(path)
                     let before = known.removeValue(forKey: path)
-                    let state = try NoteFileState(url)
+                    let state = try fileState(at: path)
                     if state.isStale {
                         // Indexing asks iCloud for every Note; reading one now would block until it arrives.
                         try? FileManager.default.startDownloadingUbiquitousItem(at: url)
@@ -50,7 +52,9 @@ extension Vault {
                     let modified = state.modified
                     guard before != modified else { continue }
                     let onDisk = try readText(id)
-                    if before != nil, let local = unsavedEdits[id], local != onDisk.body {
+                    // Edits to a Note that was a placeholder started from the downloaded text (the editor takes
+                    // no input until the download lands), so they don't collide with it.
+                    if before != nil, !placeholders.contains(path), let local = unsavedEdits[id], local != onDisk.body {
                         // Keep the local text at the Note's path; the external version becomes a Conflict copy.
                         let copy = try saveConflictCopy(onDisk.text, of: path)
                         let kept = NoteText(frontMatter: onDisk.frontMatter, body: local)
@@ -62,7 +66,19 @@ extension Vault {
                     try indexFile(at: path, text: onDisk)
                     changes.append(before == nil ? .noteAdded(id) : .noteModified(id))
                 }
-                let removed = known.keys.sorted()
+                var removed: [String] = []
+                for path in known.keys.sorted() {
+                    let id = NoteID(path: path)
+                    if let local = unsavedEdits[id] {
+                        // Deleted or renamed elsewhere while being edited: the local text goes back where it was.
+                        let kept = NoteText(frontMatter: "", body: local)
+                        try files.write(Data(kept.text.utf8), to: layout.url(path))
+                        try indexFile(at: path, text: kept)
+                        changes.append(.unsavedEditsKept(id))
+                    } else {
+                        removed.append(path)
+                    }
+                }
                 try index.remove(paths: removed)
                 changes += removed.map { .noteRemoved(NoteID(path: $0)) }
             }
@@ -99,7 +115,9 @@ extension Vault {
     /// with the unsaved edits being saved, so it's kept as a Conflict copy instead of being overwritten.
     /// Call inside `mutation`.
     func keepUnreconciledExternalEdit(_ onDisk: NoteText, of id: NoteID, about body: String) throws {
-        guard onDisk.body != body, let indexed = try index.note(at: id.path) else { return }
+        guard onDisk.body != body, let indexed = try index.note(at: id.path),
+              try !index.isPlaceholder(at: id.path) // the edits started from the downloaded text
+        else { return }
         let modified = try files.modificationDate(layout.url(id.path)).timeIntervalSince1970
         guard modified != indexed.modified.timeIntervalSince1970 else { return }
         _ = try saveConflictCopy(onDisk.text, of: id.path)

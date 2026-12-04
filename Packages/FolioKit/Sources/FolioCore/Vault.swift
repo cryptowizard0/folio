@@ -15,23 +15,28 @@ public final class Vault: Sendable {
     public let root: URL
     let layout: VaultLayout
     let clock: VaultClock
+    let downloads: ICloudDownloads
     let files = CoordinatedFiles()
     let index: NoteIndex
     /// Serializes every operation that changes files or the index.
     let mutation = NSLock()
 
-    private init(root: URL, index: NoteIndex, clock: VaultClock) {
+    private init(root: URL, index: NoteIndex, clock: VaultClock, downloads: ICloudDownloads) {
         self.root = root.standardizedFileURL
         self.layout = VaultLayout(root: self.root)
         self.index = index
         self.clock = clock
+        self.downloads = downloads
     }
 
     /// Opens the folder at `root` as a Vault: creates the directory conventions (and Inbox) if needed and
     /// opens the index at `indexURL` as it was left last time. Lists are served from that index immediately;
     /// call `reconcile()` (in the background) to catch up with changes made while the app wasn't running.
-    public static func open(at root: URL, indexURL: URL, clock: VaultClock = .system) throws -> Vault {
-        let vault = Vault(root: root, index: try NoteIndex(url: indexURL), clock: clock)
+    public static func open(
+        at root: URL, indexURL: URL, clock: VaultClock = .system, downloads: ICloudDownloads = .system
+    ) throws -> Vault {
+        let vault = Vault(root: root, index: try NoteIndex(url: indexURL), clock: clock, downloads: downloads)
+        guard vault.isDirectory("") else { throw VaultError.vaultMissing }
         try vault.ensureLayout()
         return vault
     }
@@ -73,12 +78,7 @@ public final class Vault: Sendable {
             case .allNotes: notebook = VaultLayout.inboxName
             case .notebook(let name): notebook = name
             }
-            let directory = layout.notebookPath(notebook)
-            if notebook == VaultLayout.inboxName {
-                try FileManager.default.createDirectory(at: layout.url(directory), withIntermediateDirectories: true)
-            } else if !FileManager.default.fileExists(atPath: layout.url(directory).path) {
-                throw VaultError.notebookNotFound(notebook)
-            }
+            let directory = try existingNotebookDirectory(notebook)
             let base = Titles.untitled(at: clock.now(), timeZone: clock.timeZone)
             let title = Titles.unique(base, taken: try titles(inNotebookOf: directory))
             let path = layout.notePath(directory: directory, title: title)
@@ -150,7 +150,8 @@ public final class Vault: Sendable {
             title: notePath.title,
             snippet: text.snippet,
             modified: modified.timeIntervalSince1970,
-            body: text.body
+            body: text.body,
+            tags: text.tags
         ))
         return Note(
             id: NoteID(path: path),
@@ -158,7 +159,8 @@ public final class Vault: Sendable {
             notebook: notePath.notebook,
             subpath: notePath.subpath,
             snippet: text.snippet,
-            modified: Date(timeIntervalSince1970: modified.timeIntervalSince1970)
+            modified: Date(timeIntervalSince1970: modified.timeIntervalSince1970),
+            tags: text.tags
         )
     }
 
@@ -175,14 +177,11 @@ public final class Vault: Sendable {
     /// Titles already used in the Notebook that `directory` belongs to (including its sub-folders),
     /// or among the loose Notes directly under `Notebooks/`.
     func titles(inNotebookOf directory: String) throws -> Set<String> {
-        let notebookDirectory: String
-        if let notebook = NotePath(directory + "/x.md")?.notebook {
-            notebookDirectory = layout.notebookPath(notebook)
-        } else {
+        guard let notebook = NotePath.notebook(ofDirectory: directory) else {
             return Set(try visibleChildren(of: VaultLayout.notebooks, directories: false)
                 .compactMap { NotePath("\(VaultLayout.notebooks)/\($0)")?.title })
         }
-        return Set(noteFiles(under: notebookDirectory).compactMap { NotePath($0)?.title })
+        return Set(noteFiles(under: layout.notebookPath(notebook)).compactMap { NotePath($0)?.title })
     }
 
     /// Vault-relative paths of every visible `.md` file under `directory`, recursively.
@@ -225,8 +224,14 @@ public final class Vault: Sendable {
     }
 
     private func ensureLayout() throws {
-        for directory in VaultLayout.directories + [layout.notebookPath(VaultLayout.inboxName)] {
-            try FileManager.default.createDirectory(at: layout.url(directory), withIntermediateDirectories: true)
+        for directory in VaultLayout.directories + [layout.notebookPath(VaultLayout.inboxName)] where !isDirectory(directory) {
+            try files.createDirectory(layout.url(directory))
         }
+    }
+
+    /// Throws `.vaultMissing` if the Vault folder or its `Notebooks/` is gone, so nothing re-creates the Vault's
+    /// folders at its old place and reconcile doesn't mistake it for every Note being deleted.
+    func ensureVaultIsPresent() throws {
+        guard isDirectory(VaultLayout.notebooks) else { throw VaultError.vaultMissing }
     }
 }
