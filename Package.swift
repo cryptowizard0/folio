@@ -19,7 +19,8 @@ let package = Package(
             ],
             path: ".",
             exclude: ["Packages", "docs", "README.md", "GLOSSARY.md", "CLAUDE.md", "project.yml"],
-            sources: ["App"]
+            sources: ["App"],
+            resources: [.copy("Resources/Preview")]
         ),
     ]
 )

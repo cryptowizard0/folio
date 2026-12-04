@@ -5,11 +5,14 @@ import SwiftUI
 struct FolioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store = AppStore()
+    /// The preview web view, created at launch so it is warm by the time a Note is previewed.
+    @State private var preview = PreviewController()
 
     var body: some Scene {
         Window("Folio", id: "main") {
             RootView()
                 .environment(store)
+                .environment(preview)
                 .task {
                     appDelegate.store = store
                     store.launch()
@@ -30,6 +33,14 @@ struct FolioApp: App {
                 Button("新建笔记") { store.createNote() }
                     .keyboardShortcut("n")
                     .disabled(store.phase != .ready)
+            }
+            CommandGroup(before: .toolbar) {
+                ForEach(ViewMode.allCases) { mode in
+                    Button(mode.title) { store.chooseViewMode(mode) }
+                        .keyboardShortcut(KeyEquivalent(mode.shortcut))
+                        .disabled(store.openNote == nil)
+                }
+                Divider()
             }
         }
 
