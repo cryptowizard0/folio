@@ -38,10 +38,14 @@ final class PreviewController: NSObject, WKNavigationDelegate {
         debounceTask?.cancel()
         files.vaultRoot = vaultRoot
         let base = FolioFileSchemeHandler.vaultURL(directory: (id.path as NSString).deletingLastPathComponent)
-        guard rendered?.body != body || rendered?.base != base else { return }
+        guard rendered?.body != body || rendered?.base != base else {
+            Signposts.noteShown(id, in: "preview") // already on screen, e.g. two Notes with the same text
+            return
+        }
         rendered = (body, base)
         generation += 1
         let current = generation
+        let switchID = Signposts.pendingNoteSwitch(to: id)
         let render = Signposts.signposter.beginInterval("Preview render")
         Task {
             let html = await Task.detached(priority: .userInitiated) { MarkdownRenderer.html(body) }.value
@@ -51,7 +55,7 @@ final class PreviewController: NSObject, WKNavigationDelegate {
             }
             call("folio.render(html, base)", ["html": html, "base": base.absoluteString]) {
                 Signposts.signposter.endInterval("Preview render", render)
-                Signposts.noteSwitchShown(in: "preview")
+                if let switchID { Signposts.noteShown(id, in: "preview", switchID: switchID) }
             }
         }
     }

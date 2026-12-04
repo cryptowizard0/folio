@@ -16,6 +16,8 @@ struct PlainTextEditor: NSViewRepresentable {
     var onAttachImages: (([DroppedImage]) async -> [String])?
     /// Split mode: called with the editor's top visible line (1-based) and the line count as it scrolls.
     var onScroll: ((_ line: Int, _ lineCount: Int) -> Void)?
+    /// Called after a new `loadToken`'s text is in the text view (performance signposts).
+    var onLoaded: () -> Void = {}
 
     func makeCoordinator() -> Coordinator {
         Coordinator(fontSize: fontSize)
@@ -87,7 +89,7 @@ struct PlainTextEditor: NSViewRepresentable {
             textView.scrollToBeginningOfDocument(nil)
             coordinator.lineStarts = nil
             coordinator.isLoading = false
-            Signposts.noteSwitchShown(in: "editor")
+            onLoaded()
         }
         if startsSyncing { coordinator.reportScroll() }
     }

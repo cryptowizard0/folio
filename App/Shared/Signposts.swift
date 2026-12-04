@@ -1,3 +1,4 @@
+import FolioCore
 import os
 
 /// Points of Interest signposts for the performance check (ticket #8, docs/perf.md). They show up in the
@@ -18,7 +19,10 @@ enum Signposts {
 
     private static var launch: OSSignpostIntervalState?
     private static var launchStarted = false
-    private static var noteSwitch: OSSignpostIntervalState?
+    /// The switch in flight: which Note it is for, so only that Note appearing ends it (not a reload of the
+    /// previous Note, or a late preview render of it).
+    private static var noteSwitch: (id: Int, note: NoteID, state: OSSignpostIntervalState)?
+    private static var lastNoteSwitchID = 0
 
     /// Called once, when the app's store is created.
     static func appDidStart() {
@@ -36,25 +40,33 @@ enum Signposts {
         launch = nil
     }
 
-    /// A Note was picked in the list. A switch still in flight is closed as superseded.
-    static func noteSwitchBegan() {
-        if let state = noteSwitch {
-            signposter.endInterval("Switch Note", state, "superseded")
+    /// `note` was picked in the list. A switch still in flight is closed as superseded.
+    static func noteSwitchBegan(to note: NoteID) {
+        if let pending = noteSwitch {
+            signposter.endInterval("Switch Note", pending.state, "superseded")
         }
-        noteSwitch = signposter.beginInterval("Switch Note")
+        lastNoteSwitchID += 1
+        noteSwitch = (lastNoteSwitchID, note, signposter.beginInterval("Switch Note"))
     }
 
-    /// The picked Note's body is showing in `surface` ("editor" or "preview").
-    static func noteSwitchShown(in surface: StaticString) {
-        guard let state = noteSwitch else { return }
-        signposter.endInterval("Switch Note", state, "\(surface)")
+    /// The switch to `note` in flight, if any. Asynchronous work (the preview render) captures it when it starts
+    /// and hands it back to `noteShown`, so a late completion can't end a newer switch to the same Note.
+    static func pendingNoteSwitch(to note: NoteID) -> Int? {
+        noteSwitch.flatMap { $0.note == note ? $0.id : nil }
+    }
+
+    /// `note`'s body is now showing in `surface` ("editor" or "preview"). Ends the switch to `note`, if one is in
+    /// flight (and, with `switchID`, only that switch).
+    static func noteShown(_ note: NoteID, in surface: StaticString, switchID: Int? = nil) {
+        guard let pending = noteSwitch, pending.note == note, switchID == nil || switchID == pending.id else { return }
+        signposter.endInterval("Switch Note", pending.state, "\(surface)")
         noteSwitch = nil
     }
 
     /// The Note didn't open (error, still downloading from iCloud, closed).
     static func noteSwitchAbandoned() {
-        guard let state = noteSwitch else { return }
-        signposter.endInterval("Switch Note", state, "abandoned")
+        guard let pending = noteSwitch else { return }
+        signposter.endInterval("Switch Note", pending.state, "abandoned")
         noteSwitch = nil
     }
 }

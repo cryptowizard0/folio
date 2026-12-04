@@ -101,7 +101,7 @@ dev App 首次打开（没有索引）：880ms 时列表出现，但还是空的
 | Signpost | 类型 | 起点 → 终点 |
 |---|---|---|
 | `Launch to editable` | 区间 | App 的 store 创建 → Vault 打开、列表显示出来，可以点选 Note 或按 ⌘N。另有一个 `Ready to edit` 事件标在终点 |
-| `Switch Note` | 区间 | 在列表里点选 Note → 正文进入编辑器（编辑 / 分栏模式），或预览渲染完成（预览模式）。备注写着是哪一个；被下一次点选打断的标为 `superseded` |
+| `Switch Note` | 区间 | 在列表里点选 Note → 这篇 Note 的正文进入编辑器（编辑 / 分栏模式），或在预览里渲染完成（预览模式）。备注写着是哪一个。只有被点选的那篇显示出来才算结束：上一篇的重新加载、迟到的预览渲染都不会提前结束它；被下一次点选打断的标为 `superseded` |
 | `Preview render` | 区间 | 每次预览刷新：Markdown → HTML → 页面更新完成 |
 
 没在录制时 signpost 几乎没有开销。不用 Instruments 也能看：`/usr/bin/log stream --signpost --predicate 'subsystem == "io.github.cryptowizard0.folio"'`（注意 zsh 自带一个 `log` 命令，要写全路径）。在 dev 构建、200 篇的测试 Vault 上：`Launch to editable` 92ms，进程启动到列表就绪 249ms。

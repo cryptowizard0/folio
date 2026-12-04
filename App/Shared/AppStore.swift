@@ -217,7 +217,7 @@ final class AppStore {
             return
         }
         loadTask?.cancel()
-        Signposts.noteSwitchBegan()
+        Signposts.noteSwitchBegan(to: id)
         // Submitted after the flush above, so it reads what was just saved.
         loadTask = Task {
             do {

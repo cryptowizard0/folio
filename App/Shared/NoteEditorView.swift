@@ -78,7 +78,8 @@ struct NoteEditorView: View {
                     onChange: { store.bodyDidChange($0) },
                     onEndEditing: { store.flush() },
                     onAttachImages: { await store.addAttachments($0) },
-                    onScroll: store.viewMode == .split ? { preview.scrollToLine($0, lineCount: $1) } : nil
+                    onScroll: store.viewMode == .split ? { preview.scrollToLine($0, lineCount: $1) } : nil,
+                    onLoaded: { if let note = store.openNote { Signposts.noteShown(note.id, in: "editor") } }
                 )
                 .frame(maxWidth: .infinity)
             }
