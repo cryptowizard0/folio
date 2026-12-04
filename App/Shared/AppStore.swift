@@ -71,9 +71,13 @@ final class AppStore {
     var searchTask: Task<Void, Never>?
     /// Shows the "new Notebook" prompt (⌘⇧N).
     var isCreatingNotebook = false
-    private var hasUnsavedEdits = false
+    var hasUnsavedEdits = false
     private var autosaveTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
+    /// Ticket #5 (AppStore+ExternalChanges.swift): the open Vault's watcher, and whether the open Note
+    /// is still downloading from iCloud (the editor shows "下载中" and takes no input).
+    var watcher: VaultWatcher?
+    var openNoteIsDownloading = false
     static let autosaveDelay: Duration = .seconds(1)
 
     // MARK: - Vault lifecycle
@@ -101,6 +105,7 @@ final class AppStore {
     private func open(_ url: URL) async {
         saveAll()
         worker?.drain()
+        stopWatching()
         if let old = vaultURL, old != url { old.stopAccessingSecurityScopedResource() }
         phase = .launching
         closeNote()
@@ -112,9 +117,9 @@ final class AppStore {
             // Show the old index right away, then catch up with the disk in the background.
             await reloadLists()
             phase = .ready
-            _ = try await worker.run { try $0.reconcile() }
+            startWatching(url)
             _ = try? await worker.run { try $0.purgeExpiredTrash() } // Trash items older than 30 days
-            await reloadLists()
+            await reconcileExternalChanges(.everything)
         } catch {
             errorMessage = "无法打开 Vault：\(error.localizedDescription)"
             phase = .needsVault(vaultWasMissing: false)
@@ -186,7 +191,8 @@ final class AppStore {
         // Submitted after the flush above, so it reads what was just saved.
         loadTask = Task {
             do {
-                let body = try await worker.run { try $0.body(of: id) }
+                // nil: still downloading from iCloud; shown as "下载中" until the download lands.
+                guard let body = try await loadBody(of: note, from: worker) else { return }
                 guard !Task.isCancelled else { return }
                 show(note, body: body)
             } catch {
@@ -200,6 +206,7 @@ final class AppStore {
         titleDraft = note.title
         self.body = body
         hasUnsavedEdits = false
+        openNoteIsDownloading = false
         bodyLoadToken += 1
     }
 
@@ -209,6 +216,7 @@ final class AppStore {
         titleDraft = ""
         body = ""
         hasUnsavedEdits = false
+        openNoteIsDownloading = false
         bodyLoadToken += 1
     }
 
@@ -216,7 +224,7 @@ final class AppStore {
 
     /// Called by the editor on every edit.
     func bodyDidChange(_ text: String) {
-        guard openNote != nil, text != body else { return }
+        guard openNote != nil, !openNoteIsDownloading, text != body else { return }
         body = text
         hasUnsavedEdits = true
         autosaveTask?.cancel()

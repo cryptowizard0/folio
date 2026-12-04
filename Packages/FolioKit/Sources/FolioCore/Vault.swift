@@ -98,6 +98,7 @@ public final class Vault: Sendable {
     public func save(_ body: String, to id: NoteID) throws -> Note {
         try mutation.withLock {
             let onDisk = try readText(id)
+            try keepUnreconciledExternalEdit(onDisk, of: id, about: body)
             let text = NoteText(frontMatter: onDisk.frontMatter, body: body)
             try files.write(Data(text.text.utf8), to: layout.url(id.path))
             return try withPin(indexFile(at: id.path, text: text))
@@ -130,23 +131,10 @@ public final class Vault: Sendable {
 
     /// Brings the index in line with the files on disk by comparing modification times, and reports what changed.
     /// Call it after `open` (in the background) and whenever the app becomes active.
+    /// Same as `reconcile(.everything)`; see `Vault+Reconcile.swift`.
     @discardableResult
     public func reconcile() throws -> [VaultChange] {
-        try mutation.withLock {
-            var indexed = try index.modificationTimes()
-            var changes: [VaultChange] = []
-            for path in noteFiles(under: VaultLayout.notebooks) {
-                let known = indexed.removeValue(forKey: path)
-                let modified = try files.modificationDate(layout.url(path)).timeIntervalSince1970
-                guard known != modified else { continue }
-                try indexFile(at: path, text: try readText(NoteID(path: path)))
-                changes.append(known == nil ? .noteAdded(NoteID(path: path)) : .noteModified(NoteID(path: path)))
-            }
-            let removed = indexed.keys.sorted()
-            try index.remove(paths: removed)
-            changes += removed.map { .noteRemoved(NoteID(path: $0)) }
-            return changes
-        }
+        try reconcile(.everything)
     }
 
     // MARK: - Index maintenance

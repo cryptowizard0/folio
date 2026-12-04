@@ -47,8 +47,21 @@ extension Vault {
     /// Indexes every Note file under a Vault-relative directory (after Folio moved a folder there).
     func indexNotes(under directory: String) throws {
         for path in noteFiles(under: directory) {
-            try indexFile(at: path, text: readText(NoteID(path: path)))
+            try indexMovedNote(at: path)
         }
+    }
+
+    /// Indexes a Note file that Folio just moved to `path`. A file iCloud hasn't downloaded yet is listed as a
+    /// placeholder (as reconcile does) instead of being read, which would block until the download lands.
+    @discardableResult
+    func indexMovedNote(at path: String) throws -> Note {
+        let state = try NoteFileState(layout.url(path))
+        if state.needsDownload {
+            try? FileManager.default.startDownloadingUbiquitousItem(at: layout.url(path))
+            try indexPlaceholder(at: path, modified: state.modified)
+            if let note = try index.note(at: path) { return note }
+        }
+        return try indexFile(at: path, text: readText(NoteID(path: path)))
     }
 
     func isDirectory(_ relativePath: String) -> Bool {

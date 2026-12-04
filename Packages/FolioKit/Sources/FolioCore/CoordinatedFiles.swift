@@ -3,8 +3,8 @@ import Foundation
 /// Every file read/write of the Vault goes through here: `NSFileCoordinator`, atomic writes.
 /// Calls block (iCloud may make them wait), so call the Vault off the main thread.
 struct CoordinatedFiles: Sendable {
-    // Ticket #5: pass the VaultWatcher's NSFilePresenter to NSFileCoordinator(filePresenter:)
-    // here so the Vault's own writes don't echo back as external changes.
+    // The Vault's own writes do echo back through VaultWatcher (no presenter is passed here); that's
+    // harmless: reconcile sees the file's modification time already matches the index and reports nothing.
 
     func read(_ url: URL) throws -> Data {
         var coordinationError: NSError?

@@ -76,7 +76,7 @@ extension Vault {
             try writeTrashManifest(manifest)
 
             switch item.kind {
-            case .note: try indexFile(at: destination, text: readText(NoteID(path: destination)))
+            case .note: try indexMovedNote(at: destination)
             case .notebook: try indexNotes(under: destination)
             }
             return destination

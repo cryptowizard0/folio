@@ -20,7 +20,7 @@ extension Vault {
             try files.move(layout.url(id.path), to: layout.url(newPath))
             try index.remove(paths: [id.path])
             try movePins(from: id.path, to: newPath)
-            return try withPin(indexFile(at: newPath, text: readText(NoteID(path: newPath))))
+            return try withPin(indexMovedNote(at: newPath))
         }
     }
 
