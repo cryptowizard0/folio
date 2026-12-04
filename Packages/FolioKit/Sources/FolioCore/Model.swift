@@ -55,6 +55,9 @@ public enum VaultChange: Hashable, Sendable {
     case noteRemoved(NoteID)
     /// The file changed on disk; an open editor without unsaved edits should reload it.
     case noteModified(NoteID)
+    /// A version that lost — an external edit that collided with unsaved edits, or an iCloud conflict
+    /// version — was saved as the Conflict copy `copy` next to `original`, which keeps the local text.
+    case conflictCopyCreated(NoteID, of: NoteID)
 }
 
 public enum VaultError: Error, Equatable, Sendable {
