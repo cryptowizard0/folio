@@ -1,0 +1,135 @@
+import Foundation
+import GRDB
+
+/// Everything the index stores about one Note file. Derived from the file; the file always wins.
+struct IndexedNote: Sendable {
+    var path: String
+    var notebook: String?
+    var title: String
+    var snippet: String
+    var modified: Double
+    var body: String
+}
+
+/// The local SQLite index (not synced; one per device). It's a cache: if it can't be opened or
+/// migrated it is deleted and rebuilt, and `Vault.reconcile()` repopulates it from the files.
+///
+/// Schema changes: append a new migration to `migrator` (never edit a shipped one). A migration
+/// that changes data derived from Note files should `DELETE FROM note` / `DELETE FROM note_fts`
+/// so the next reconcile re-reads every file.
+final class NoteIndex: Sendable {
+    private let db: any DatabaseWriter
+
+    init(url: URL) throws {
+        do {
+            db = try Self.openAndMigrate(url)
+        } catch {
+            // Corrupt or unreadable: drop it and start over.
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(at: URL(filePath: url.path + suffix))
+            }
+            db = try Self.openAndMigrate(url)
+        }
+    }
+
+    private static func openAndMigrate(_ url: URL) throws -> DatabasePool {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let pool = try DatabasePool(path: url.path)
+        try migrator.migrate(pool)
+        return pool
+    }
+
+    private static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("v1-note") { db in
+            try db.execute(sql: """
+                CREATE TABLE note (
+                  path     TEXT PRIMARY KEY,
+                  notebook TEXT,
+                  title    TEXT NOT NULL,
+                  snippet  TEXT NOT NULL,
+                  modified REAL NOT NULL,
+                  tags     TEXT NOT NULL DEFAULT '[]'  -- front matter tags (JSON); filled once a ticket needs them
+                );
+                CREATE INDEX note_notebook_modified ON note(notebook, modified DESC);
+                CREATE VIRTUAL TABLE note_fts USING fts5(path UNINDEXED, title, body, tokenize='trigram');
+                """)
+        }
+        return migrator
+    }
+
+    // MARK: Writes
+
+    func upsert(_ note: IndexedNote) throws {
+        try db.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO note (path, notebook, title, snippet, modified) VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(path) DO UPDATE SET notebook = excluded.notebook, title = excluded.title,
+                      snippet = excluded.snippet, modified = excluded.modified
+                    """,
+                arguments: [note.path, note.notebook, note.title, note.snippet, note.modified])
+            try db.execute(sql: "DELETE FROM note_fts WHERE path = ?", arguments: [note.path])
+            try db.execute(
+                sql: "INSERT INTO note_fts (path, title, body) VALUES (?, ?, ?)",
+                arguments: [note.path, note.title, note.body])
+        }
+    }
+
+    func remove(paths: [String]) throws {
+        guard !paths.isEmpty else { return }
+        try db.write { db in
+            for path in paths {
+                try db.execute(sql: "DELETE FROM note WHERE path = ?", arguments: [path])
+                try db.execute(sql: "DELETE FROM note_fts WHERE path = ?", arguments: [path])
+            }
+        }
+    }
+
+    // MARK: Reads
+
+    /// Notes in a scope, newest modification first.
+    func notes(in scope: NoteScope) throws -> [Note] {
+        try db.read { db in
+            let rows: [Row]
+            switch scope {
+            case .allNotes:
+                rows = try Row.fetchAll(db, sql: "SELECT * FROM note ORDER BY modified DESC, path")
+            case .notebook(let name):
+                rows = try Row.fetchAll(
+                    db, sql: "SELECT * FROM note WHERE notebook = ? ORDER BY modified DESC, path", arguments: [name])
+            }
+            return rows.map(Self.note(from:))
+        }
+    }
+
+    func note(at path: String) throws -> Note? {
+        try db.read { db in
+            try Row.fetchOne(db, sql: "SELECT * FROM note WHERE path = ?", arguments: [path]).map(Self.note(from:))
+        }
+    }
+
+    /// Path → modification time for every indexed Note (for reconciling against the disk).
+    func modificationTimes() throws -> [String: Double] {
+        try db.read { db in
+            var result: [String: Double] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT path, modified FROM note") {
+                result[row["path"]] = row["modified"]
+            }
+            return result
+        }
+    }
+
+    private static func note(from row: Row) -> Note {
+        let path: String = row["path"]
+        let notebook: String? = row["notebook"]
+        return Note(
+            id: NoteID(path: path),
+            title: row["title"],
+            notebook: notebook,
+            subpath: NotePath(path)?.subpath,
+            snippet: row["snippet"],
+            modified: Date(timeIntervalSince1970: row["modified"])
+        )
+    }
+}

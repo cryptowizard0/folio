@@ -1,0 +1,263 @@
+import Foundation
+import Observation
+import FolioCore
+
+/// What the sidebar has selected.
+enum SidebarItem: Hashable {
+    case allNotes
+    case notebook(String)
+
+    var scope: NoteScope {
+        switch self {
+        case .allNotes: .allNotes
+        case .notebook(let name): .notebook(name)
+        }
+    }
+}
+
+/// App-wide UI state. Views read it; every Vault call goes through `worker`.
+@MainActor @Observable
+final class AppStore {
+    enum Phase: Equatable {
+        case launching
+        /// No usable Vault: first launch, or the remembered folder is gone.
+        case needsVault(vaultWasMissing: Bool)
+        case ready
+    }
+
+    private(set) var phase: Phase = .launching
+    private(set) var vaultURL: URL?
+    private(set) var notebooks: [Notebook] = []
+    private(set) var notes: [Note] = []
+    var errorMessage: String?
+
+    var sidebarSelection: SidebarItem = .allNotes {
+        didSet { if sidebarSelection != oldValue { sidebarSelectionChanged() } }
+    }
+
+    // MARK: Open Note (editor state)
+
+    /// The Note shown in the editor.
+    private(set) var openNote: Note?
+    /// The editor's current text. Saved 1 s after typing stops, and on switching Notes, focus loss and window close.
+    private(set) var body: String = ""
+    /// Increments whenever `body` is replaced from disk, telling the editor view to reload its text.
+    private(set) var bodyLoadToken = 0
+    /// The title field's text; committed (renaming the file) on Return or focus loss.
+    var titleDraft: String = ""
+    /// Set after creating a Note: the editor puts the cursor in the title field and clears this.
+    var wantsTitleFocus = false
+
+    private var worker: VaultWorker?
+    private var hasUnsavedEdits = false
+    private var autosaveTask: Task<Void, Never>?
+    private var loadTask: Task<Void, Never>?
+    static let autosaveDelay: Duration = .seconds(1)
+
+    // MARK: - Vault lifecycle
+
+    func launch() {
+        switch VaultBookmark.resolve() {
+        case .none: phase = .needsVault(vaultWasMissing: false)
+        case .missing: phase = .needsVault(vaultWasMissing: true)
+        case .found(let url): Task { await open(url) }
+        }
+    }
+
+    /// Shows the folder picker and switches to the chosen Vault (first launch, missing Vault, or Settings).
+    func chooseVault() {
+        guard let url = VaultPicker.choose() else { return }
+        do {
+            try VaultBookmark.save(url)
+        } catch {
+            errorMessage = "无法记住这个文件夹：\(error.localizedDescription)"
+            return
+        }
+        Task { await open(url) }
+    }
+
+    private func open(_ url: URL) async {
+        saveAll()
+        worker?.drain()
+        if let old = vaultURL, old != url { old.stopAccessingSecurityScopedResource() }
+        phase = .launching
+        closeNote()
+        do {
+            let worker = try await VaultWorker.open(at: url)
+            self.worker = worker
+            vaultURL = url
+            sidebarSelection = .allNotes
+            // Show the old index right away, then catch up with the disk in the background.
+            await reloadLists()
+            phase = .ready
+            _ = try await worker.run { try $0.reconcile() }
+            await reloadLists()
+        } catch {
+            errorMessage = "无法打开 Vault：\(error.localizedDescription)"
+            phase = .needsVault(vaultWasMissing: false)
+        }
+    }
+
+    private func reloadLists() async {
+        guard let worker else { return }
+        let scope = sidebarSelection.scope
+        do {
+            let (notebooks, notes) = try await worker.run { vault in (try vault.notebooks(), try vault.notes(in: scope)) }
+            self.notebooks = notebooks
+            if scope == sidebarSelection.scope { self.notes = notes }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func sidebarSelectionChanged() {
+        if let openNote, !Self.note(openNote, belongsTo: sidebarSelection) {
+            saveAll()
+            closeNote()
+        }
+        Task { await reloadLists() }
+    }
+
+    private static func note(_ note: Note, belongsTo item: SidebarItem) -> Bool {
+        switch item {
+        case .allNotes: true
+        case .notebook(let name): note.notebook == name
+        }
+    }
+
+    // MARK: - Notes
+
+    /// ⌘N: a new Untitled note in the selected Notebook (Inbox from All notes), opened with the cursor in the title field.
+    func createNote() {
+        guard let worker else { return }
+        saveAll()
+        let scope = sidebarSelection.scope
+        worker.submit({ try $0.createNote(in: scope) }) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let note):
+                notes.insert(note, at: 0)
+                show(note, body: "")
+                wantsTitleFocus = true
+                Task { await self.reloadLists() }
+            case .failure(let error):
+                errorMessage = "无法新建笔记：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Opens a Note from the list, saving the current one first.
+    func select(_ id: NoteID?) {
+        guard id != openNote?.id else { return }
+        saveAll()
+        guard let id, let note = notes.first(where: { $0.id == id }), let worker else {
+            closeNote()
+            return
+        }
+        loadTask?.cancel()
+        // Submitted after the flush above, so it reads what was just saved.
+        loadTask = Task {
+            do {
+                let body = try await worker.run { try $0.body(of: id) }
+                guard !Task.isCancelled else { return }
+                show(note, body: body)
+            } catch {
+                errorMessage = "无法打开笔记：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func show(_ note: Note, body: String) {
+        openNote = note
+        titleDraft = note.title
+        self.body = body
+        hasUnsavedEdits = false
+        bodyLoadToken += 1
+    }
+
+    private func closeNote() {
+        autosaveTask?.cancel()
+        openNote = nil
+        titleDraft = ""
+        body = ""
+        hasUnsavedEdits = false
+        bodyLoadToken += 1
+    }
+
+    // MARK: - Editing and autosave
+
+    /// Called by the editor on every edit.
+    func bodyDidChange(_ text: String) {
+        guard openNote != nil, text != body else { return }
+        body = text
+        hasUnsavedEdits = true
+        autosaveTask?.cancel()
+        autosaveTask = Task {
+            try? await Task.sleep(for: Self.autosaveDelay)
+            guard !Task.isCancelled else { return }
+            flush()
+        }
+    }
+
+    /// Saves unsaved edits now (switching Notes, editor/window/app losing focus, window closing).
+    /// The save is enqueued immediately, ahead of anything submitted afterwards.
+    func flush() {
+        autosaveTask?.cancel()
+        guard hasUnsavedEdits, let note = openNote, let worker else { return }
+        hasUnsavedEdits = false
+        let body = self.body
+        worker.submit({ try $0.save(body, to: note.id) }) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let saved):
+                replaceInList(saved)
+                if openNote?.id == saved.id { openNote = saved }
+            case .failure(let error):
+                // Keep the edits; the next autosave retries (with the current id if a rename happened meanwhile).
+                if openNote != nil { hasUnsavedEdits = true }
+                errorMessage = "保存失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Commits the title field and saves the body: before switching Notes, and when the window closes
+    /// or the app loses focus.
+    func saveAll() {
+        commitTitle()
+    }
+
+    /// Saves everything synchronously; for app termination only.
+    func saveAllAndWait() {
+        saveAll()
+        worker?.drain()
+    }
+
+    /// Saves the body, then renames the open Note to the title field's text if it changed
+    /// (on Return or when the title field loses focus).
+    func commitTitle() {
+        flush()
+        guard let note = openNote, let worker else { return }
+        let draft = titleDraft
+        guard draft != note.title else { return }
+        worker.submit({ try $0.rename(note.id, to: draft) }) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let renamed):
+                if let index = notes.firstIndex(where: { $0.id == note.id }) { notes[index] = renamed }
+                if openNote?.id == note.id {
+                    openNote = renamed
+                    titleDraft = renamed.title // shows the sanitized / suffixed title
+                }
+            case .failure(let error):
+                if openNote?.id == note.id { titleDraft = note.title }
+                errorMessage = "无法重命名：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func replaceInList(_ note: Note) {
+        guard let index = notes.firstIndex(where: { $0.id == note.id }) else { return }
+        notes.remove(at: index)
+        notes.insert(note, at: 0) // just modified → newest
+    }
+}
