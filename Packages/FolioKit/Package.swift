@@ -19,6 +19,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "FolioCore", dependencies: [
+            "FolioReader", // Book state model, EPUB/PDF metadata for Book import
             .product(name: "GRDB", package: "GRDB.swift"),
         ]),
         .target(name: "FolioEditor", dependencies: [
@@ -28,7 +29,10 @@ let package = Package(
         .target(name: "FolioReader", dependencies: [
             .product(name: "ZIPFoundation", package: "ZIPFoundation"),
         ]),
-        .testTarget(name: "FolioCoreTests", dependencies: ["FolioCore"]),
+        .testTarget(name: "FolioCoreTests", dependencies: [
+            "FolioCore",
+            .product(name: "ZIPFoundation", package: "ZIPFoundation"), // builds EPUB fixtures
+        ]),
         .testTarget(name: "FolioEditorTests", dependencies: ["FolioEditor"]),
         .testTarget(name: "FolioReaderTests", dependencies: ["FolioReader"]),
     ]

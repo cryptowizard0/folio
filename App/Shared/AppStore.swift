@@ -7,11 +7,14 @@ enum SidebarItem: Hashable {
     case allNotes
     case notebook(String)
     case trash
+    /// Ticket #6: the Bookshelf's two views (AppStore+Books.swift, BookshelfView.swift).
+    case currentlyReading
+    case bookshelf
 
     /// The Notes listed for this item (the Trash shows Trash items instead; see `trashItems`).
     var scope: NoteScope {
         switch self {
-        case .allNotes, .trash: .allNotes
+        case .allNotes, .trash, .currentlyReading, .bookshelf: .allNotes
         case .notebook(let name): .notebook(name)
         }
     }
@@ -53,6 +56,8 @@ final class AppStore {
     private(set) var viewMode: ViewMode = ViewMode.lastChosen
 
     private(set) var worker: VaultWorker?
+    /// Ticket #6: the Bookshelf and the open Book (behaviour in AppStore+Books.swift).
+    let shelf = BookshelfState()
 
     // MARK: Organizing and finding (ticket #4; behaviour in AppStore+Organize.swift)
 
@@ -144,6 +149,7 @@ final class AppStore {
         } catch {
             errorMessage = error.localizedDescription
         }
+        await reloadBooks()
     }
 
     private func sidebarSelectionChanged() {
@@ -158,7 +164,7 @@ final class AppStore {
         switch item {
         case .allNotes: true
         case .notebook(let name): note.notebook == name
-        case .trash: false
+        case .trash, .currentlyReading, .bookshelf: false
         }
     }
 
@@ -267,6 +273,7 @@ final class AppStore {
     /// or the app loses focus.
     func saveAll() {
         commitTitle()
+        flushReadingPosition()
     }
 
     /// Saves everything synchronously; for app termination only.

@@ -39,6 +39,7 @@ struct FolioApp: App {
                     .disabled(store.phase != .ready)
             }
             OrganizeCommands(store: store)
+            BookCommands(store: store)
             CommandGroup(before: .toolbar) {
                 ForEach(ViewMode.allCases) { mode in
                     Button(mode.title) { store.chooseViewMode(mode) }

@@ -1,7 +1,7 @@
 import SwiftUI
 import FolioCore
 
-/// The Trash: deleted Notes and Notebooks with their deletion time. Restore puts an item back where it was;
+/// The Trash: deleted Notes, Notebooks and Books with their deletion time. Restore puts an item back where it was;
 /// "清空废纸篓" deletes everything for good. Items older than 30 days are purged at launch.
 struct TrashView: View {
     @Environment(AppStore.self) private var store
@@ -18,7 +18,7 @@ struct TrashView: View {
         }
         .overlay {
             if store.trashItems.isEmpty {
-                ContentUnavailableView("废纸篓是空的", systemImage: "trash", description: Text("删除的笔记和笔记本会在这里保留 30 天"))
+                ContentUnavailableView("废纸篓是空的", systemImage: "trash", description: Text("删除的笔记、笔记本和书会在这里保留 30 天"))
             }
         }
         .navigationTitle("废纸篓")
@@ -43,7 +43,7 @@ struct TrashRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: item.kind == .notebook ? "book.closed" : "doc.text")
+            Image(systemName: icon)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name)
@@ -65,10 +65,19 @@ struct TrashRow: View {
         .padding(.vertical, 3)
     }
 
+    private var icon: String {
+        switch item.kind {
+        case .notebook: "book.closed"
+        case .note: "doc.text"
+        case .book: "book"
+        }
+    }
+
     /// Where a restore puts it: the Notebook (and sub-folder) of a Note, or the Notebook list.
     private var location: String {
         let directory = (item.originalPath as NSString).deletingLastPathComponent
         let prefix = "Notebooks/"
+        if item.kind == .book { return "书架" }
         guard item.kind == .note, directory.hasPrefix(prefix) else { return item.kind == .notebook ? "笔记本" : "全部笔记" }
         return String(directory.dropFirst(prefix.count))
     }

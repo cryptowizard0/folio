@@ -75,7 +75,7 @@ dev App 首次打开（没有索引）：880ms 时列表出现，但还是空的
 
 ## 修掉的问题
 
-1. **建索引的耗时随 Note 数平方增长，每次保存都要扫一遍全部 Note**（`NoteIndex`）。`note_fts.path` 是 `UNINDEXED` 列，`DELETE FROM note_fts WHERE path = ?` 每次都扫描整个全文表。所以每次保存或重新索引一篇 **Note**，耗时都和 Vault 里的 Note 总数成正比。新迁移 `ticket8-note-fts-rowid` 给 `note` 表加了 `fts_rowid`，按 rowid 删除全文行。迁移时会把旧索引里的对应关系补上，不用重建。效果：1 万篇建索引从 43.7 秒降到 14–15 秒（debug 下从 48 秒降到 19 秒）；保存从 O(n) 变成 O(1)，「从编辑过的 Note 切走」的 p95 从 26ms 降到 3.3ms。
+1. **建索引的耗时随 Note 数平方增长，每次保存都要扫一遍全部 Note**（`NoteIndex`）。`note_fts.path` 是 `UNINDEXED` 列，`DELETE FROM note_fts WHERE path = ?` 每次都扫描整个全文表。所以每次保存或重新索引一篇 **Note**，耗时都和 Vault 里的 Note 总数成正比。新迁移 `v3-ticket8-note-fts-rowid` 给 `note` 表加了 `fts_rowid`，按 rowid 删除全文行。迁移时会把旧索引里的对应关系补上，不用重建。效果：1 万篇建索引从 43.7 秒降到 14–15 秒（debug 下从 48 秒降到 19 秒）；保存从 O(n) 变成 O(1)，「从编辑过的 Note 切走」的 p95 从 26ms 降到 3.3ms。
 2. **对账时内存暴涨**（`NoteFileState`、`noteFiles(under:)`、`CoordinatedFiles.read`）。对账在 Vault worker 的一次调用里遍历全部 Note，而 GCD 每个任务结束时才释放一次 autorelease pool。所以每个文件的 File Provider 查询、目录枚举、`NSFileCoordinator` 产生的临时对象，都要攒到全部 1 万篇处理完才释放：没有改动的对账会让进程常驻内存从 24MB 涨到 82MB，建索引时峰值 167MB。现在每个文件各用一个 autorelease pool：峰值降到 29–34MB，对账后常驻内存 31MB。
 
 ## 已知风险（未修）

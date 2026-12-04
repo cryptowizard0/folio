@@ -55,7 +55,8 @@ final class NoteIndex: Sendable {
                 CREATE VIRTUAL TABLE note_fts USING fts5(path UNINDEXED, title, body, tokenize='trigram');
                 """)
         }
-        migrator.registerMigration("ticket8-note-fts-rowid") { db in
+        migrator.registerMigration("v2-ticket6-book", migrate: createBookTable) // NoteIndex+Books.swift
+        migrator.registerMigration("v3-ticket8-note-fts-rowid") { db in
             // note_fts.path is UNINDEXED, so finding a Note's text by path scanned every Note: each write was
             // O(n) and indexing a Vault O(n²). `note.fts_rowid` points at the Note's note_fts row instead.
             try db.execute(sql: """

@@ -15,7 +15,11 @@ struct RootView: View {
             case .needsVault(let vaultWasMissing):
                 ChooseVaultView(vaultWasMissing: vaultWasMissing)
             case .ready:
-                MainView()
+                if store.sidebarSelection.showsBooks {
+                    BookshelfMainView() // ticket #6: columns 2 and 3 merge into the reading area
+                } else {
+                    MainView()
+                }
             }
         }
         .frame(minWidth: 760, minHeight: 460)
