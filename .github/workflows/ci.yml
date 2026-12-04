@@ -35,3 +35,25 @@ jobs:
           xcodebuild -project Folio.xcodeproj -scheme Folio -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             CODE_SIGN_IDENTITY=- build
+
+      # Spec: install size ≤ 15 MB (ticket #8, docs/perf.md). Measured on the universal Release .app.
+      - name: Build Release app (universal)
+        run: |
+          set -o pipefail
+          xcodebuild -project Folio.xcodeproj -scheme Folio -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build/DerivedData \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- build
+
+      - name: Check install size
+        run: |
+          app=build/DerivedData/Build/Products/Release/Folio.app
+          lipo -info "$app/Contents/MacOS/Folio"
+          bytes=$(( $(du -sk "$app" | cut -f1) * 1024 ))
+          limit=15000000
+          mb=$(echo "scale=1; $bytes / 1000000" | bc)
+          echo "Folio.app (Release, universal): ${mb} MB (limit 15 MB)" | tee -a "$GITHUB_STEP_SUMMARY"
+          du -sk "$app"/Contents/* "$app"/Contents/Resources/* 2>/dev/null | sort -rn | head -10
+          if [ "$bytes" -gt "$limit" ]; then
+            echo "::error::Folio.app is ${mb} MB, over the 15 MB limit"
+            exit 1
+          fi

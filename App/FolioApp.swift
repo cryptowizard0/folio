@@ -8,6 +8,10 @@ struct FolioApp: App {
     /// The preview web view, created at launch so it is warm by the time a Note is previewed.
     @State private var preview = PreviewController()
 
+    init() {
+        Signposts.appDidStart()
+    }
+
     var body: some Scene {
         Window("Folio", id: "main") {
             RootView()

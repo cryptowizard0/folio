@@ -87,6 +87,7 @@ struct PlainTextEditor: NSViewRepresentable {
             textView.scrollToBeginningOfDocument(nil)
             coordinator.lineStarts = nil
             coordinator.isLoading = false
+            Signposts.noteSwitchShown(in: "editor")
         }
         if startsSyncing { coordinator.reportScroll() }
     }

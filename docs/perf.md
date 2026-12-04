@@ -94,9 +94,17 @@ dev App 首次打开（没有索引）：880ms 时列表出现，但还是空的
 
 ## 还需要 Instruments 或 Xcode 构建的 `.app` 才能测的
 
-这些要在装有 Xcode 的机器上，用 XcodeGen 生成工程、打出 Release 的 `.app` 后测：
+这些要在装有 Xcode 的机器上，用 XcodeGen 生成工程、打出 Release 的 `.app` 后测。App 里埋了 Points of Interest signpost（`App/Shared/Signposts.swift`，subsystem `io.github.cryptowizard0.folio`），在 Instruments 的 App Launch 和 Time Profiler 模板的「Points of Interest」轨道里可以直接读出时长：
 
-- **冷启动到可编辑 ≤ 500ms**：用 Instruments 的 App Launch 模板，从进程启动量到第一帧，再量到编辑器可以输入。上面的 300–360ms 只量到列表数据就绪，没有包括第一帧渲染，也不是真正的冷启动：没有清空磁盘缓存，本机没有 `sudo purge`。
-- **UI 中切换 Note ≤ 50ms**：从点选列表到正文显示在 `NSTextView` 里（含高亮），以及分栏模式下的预览刷新。用 Time Profiler 或 os_signpost 测。
+| Signpost | 类型 | 起点 → 终点 |
+|---|---|---|
+| `Launch to editable` | 区间 | App 的 store 创建 → Vault 打开、列表显示出来，可以点选 Note 或按 ⌘N。另有一个 `Ready to edit` 事件标在终点 |
+| `Switch Note` | 区间 | 在列表里点选 Note → 正文进入编辑器（编辑 / 分栏模式），或预览渲染完成（预览模式）。备注写着是哪一个；被下一次点选打断的标为 `superseded` |
+| `Preview render` | 区间 | 每次预览刷新：Markdown → HTML → 页面更新完成 |
+
+没在录制时 signpost 几乎没有开销。不用 Instruments 也能看：`/usr/bin/log stream --signpost --predicate 'subsystem == "io.github.cryptowizard0.folio"'`（注意 zsh 自带一个 `log` 命令，要写全路径）。在 dev 构建、200 篇的测试 Vault 上：`Launch to editable` 92ms，进程启动到列表就绪 249ms。
+
+- **冷启动到可编辑 ≤ 500ms**：先 `sudo purge` 清空磁盘缓存，用 App Launch 模板录一次启动。冷启动 = 模板的进程启动阶段（到 `main`）+ `Launch to editable`，或者直接从录制起点量到 `Ready to edit` 事件。
+- **UI 中切换 Note ≤ 50ms**：Time Profiler 模板，录制时在列表里连续点选十几篇 Note，看 `Switch Note` 区间的分布；分栏模式下顺便看 `Preview render`。
 - **空闲内存 ≤ 80MB**：沙盒内正式 `.app` 的空闲内存，打开一篇 **Note**（含预览）后再测一次。要说明是否算上 WebKit 辅助进程。
-- **安装包 ≤ 15MB**：Release、universal（arm64 + x86_64）的 `Folio.app` 大小（`du -sh`）。highlight.js 已经打包进来（126KB）。
+- **安装包 ≤ 15MB**：CI 会打 Release、universal（arm64 + x86_64）的 `Folio.app`，量大小并写进 job summary，超过 15MB（按 15,000,000 字节算）就让 CI 失败，不需要本机有 Xcode。highlight.js 已经打包进来（126KB）。

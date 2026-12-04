@@ -13,7 +13,7 @@ final class PreviewController: NSObject, WKNavigationDelegate {
     @ObservationIgnored private let files: FolioFileSchemeHandler
     @ObservationIgnored private var isPageLoaded = false
     /// JavaScript calls waiting for the page to finish loading (the latest render, the font size…).
-    @ObservationIgnored private var pendingCalls: [(script: String, arguments: [String: Any])] = []
+    @ObservationIgnored private var pendingCalls: [(script: String, arguments: [String: Any], completion: (@MainActor () -> Void)?)] = []
     @ObservationIgnored private var rendered: (body: String, base: URL)?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
@@ -42,10 +42,17 @@ final class PreviewController: NSObject, WKNavigationDelegate {
         rendered = (body, base)
         generation += 1
         let current = generation
+        let render = Signposts.signposter.beginInterval("Preview render")
         Task {
             let html = await Task.detached(priority: .userInitiated) { MarkdownRenderer.html(body) }.value
-            guard current == generation else { return } // a newer render superseded this one
-            call("folio.render(html, base)", ["html": html, "base": base.absoluteString])
+            guard current == generation else { // a newer render superseded this one
+                Signposts.signposter.endInterval("Preview render", render, "superseded")
+                return
+            }
+            call("folio.render(html, base)", ["html": html, "base": base.absoluteString]) {
+                Signposts.signposter.endInterval("Preview render", render)
+                Signposts.noteSwitchShown(in: "preview")
+            }
         }
     }
 
@@ -80,12 +87,15 @@ final class PreviewController: NSObject, WKNavigationDelegate {
         call("folio.stopScrollSync()", [:])
     }
 
-    private func call(_ script: String, _ arguments: [String: Any]) {
+    /// `completion` runs on the main actor once the page has run `script`.
+    private func call(_ script: String, _ arguments: [String: Any], completion: (@MainActor () -> Void)? = nil) {
         guard isPageLoaded else {
-            pendingCalls.append((script, arguments))
+            pendingCalls.append((script, arguments, completion))
             return
         }
-        webView.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page, completionHandler: nil)
+        webView.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page) { _ in
+            MainActor.assumeIsolated { completion?() }
+        }
     }
 
     // MARK: - WKNavigationDelegate
@@ -94,7 +104,7 @@ final class PreviewController: NSObject, WKNavigationDelegate {
         isPageLoaded = true
         let calls = pendingCalls
         pendingCalls = []
-        for (script, arguments) in calls { call(script, arguments) }
+        for (script, arguments, completion) in calls { call(script, arguments, completion: completion) }
     }
 
     /// The page itself never navigates away: web links open in the browser, everything else is ignored.
