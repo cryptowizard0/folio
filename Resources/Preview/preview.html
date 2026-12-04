@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<!-- Scripts and styles only from the app bundle (folio-file://app/…); images from the Vault or the web. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src folio-file:; style-src folio-file: 'unsafe-inline'; img-src folio-file: data: https: http:; media-src folio-file:; font-src folio-file:">
+<meta name="color-scheme" content="light dark">
+<!-- Relative links in a Note resolve against its folder: folio.render() points this at folio-file://vault/<folder>/. -->
+<base id="note-base" href="folio-file://vault/">
+<link rel="stylesheet" href="folio-file://app/preview.css">
+<script src="folio-file://app/code-highlight.js"></script>
+<script src="folio-file://app/preview.js"></script>
+</head>
+<body>
+<article id="content" class="markdown-body"></article>
+</body>
+</html>

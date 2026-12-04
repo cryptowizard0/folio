@@ -18,7 +18,9 @@ targets:
     platform: macOS
     sources:
       - path: App
-      # Ticket #3 adds Resources/Preview here as a folder reference (type: folder, buildPhase: resources).
+      - path: Resources/Preview
+        type: folder              # folder reference → Folio.app/Contents/Resources/Preview/…
+        buildPhase: resources
     dependencies:
       - package: FolioKit
         products: [FolioCore, FolioEditor, FolioReader]

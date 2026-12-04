@@ -52,6 +52,8 @@ final class AppStore {
     var titleDraft: String = ""
     /// Set after creating a Note: the editor puts the cursor in the title field and clears this.
     var wantsTitleFocus = false
+    /// How the open Note is shown. New Notes open in Edit; existing ones in the mode last chosen on this Mac.
+    private(set) var viewMode: ViewMode = ViewMode.lastChosen
 
     private(set) var worker: VaultWorker?
     /// Ticket #6: the Bookshelf and the open Book (behaviour in AppStore+Books.swift).
@@ -177,6 +179,7 @@ final class AppStore {
             case .success(let note):
                 notes.insert(note, at: 0)
                 show(note, body: "")
+                viewMode = .edit
                 wantsTitleFocus = true
                 Task { await self.reloadLists() }
             case .failure(let error):
@@ -198,8 +201,10 @@ final class AppStore {
         loadTask = Task {
             do {
                 // nil: still downloading from iCloud; shown as "下载中" until the download lands.
-                guard let body = try await loadBody(of: note, from: worker) else { return }
+                let body = try await loadBody(of: note, from: worker)
                 guard !Task.isCancelled else { return }
+                viewMode = ViewMode.lastChosen // existing Notes open in the mode last chosen on this Mac
+                guard let body else { return }
                 show(note, body: body)
             } catch {
                 errorMessage = "无法打开笔记：\(error.localizedDescription)"
@@ -295,6 +300,27 @@ final class AppStore {
                 if openNote?.id == note.id { titleDraft = note.title }
                 errorMessage = "无法重命名：\(error.localizedDescription)"
             }
+        }
+    }
+
+    // MARK: - View mode and Attachments
+
+    /// The user picked a View mode (toolbar or ⌘1 / ⌘2 / ⌘3); remembered for Notes opened later.
+    func chooseViewMode(_ mode: ViewMode) {
+        viewMode = mode
+        ViewMode.lastChosen = mode
+    }
+
+    /// Stores pasted or dropped images as Attachments of the open Note; returns the links to insert.
+    func addAttachments(_ images: [DroppedImage]) async -> [String] {
+        guard let note = openNote, let worker else { return [] }
+        do {
+            return try await worker.run { vault in
+                try images.map { try vault.addAttachment($0.data, fileExtension: $0.fileExtension, to: note.id) }
+            }
+        } catch {
+            errorMessage = "无法保存图片：\(error.localizedDescription)"
+            return []
         }
     }
 
