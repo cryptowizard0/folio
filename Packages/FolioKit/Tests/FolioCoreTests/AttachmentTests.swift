@@ -54,6 +54,20 @@ struct AttachmentTests {
         #expect(try t.vault.addAttachment(png, fileExtension: "../x", to: note.id).hasSuffix(".png"))
     }
 
+    @Test("Note 在 Notebook 之间移动后，正文里的 Attachment 链接依然指向同一个文件")
+    func linkStillResolvesAfterTheNoteMoves() throws {
+        let t = try TestVault()
+        try t.mkdir("Notebooks/工作")
+        try t.mkdir("Notebooks/生活")
+        let note = try t.vault.createNote(in: .notebook("工作"))
+        let link = try t.vault.addAttachment(png, fileExtension: "png", to: note.id)
+
+        let moved = try t.vault.move(note.id, to: "生活")
+
+        let folder = t.url(moved.id.path).deletingLastPathComponent()
+        #expect(try Data(contentsOf: folder.appending(path: link).standardizedFileURL) == png)
+    }
+
     @Test("给不存在的 Note 存 Attachment 会报错，不留下文件")
     func attachingToAMissingNoteFails() throws {
         let t = try TestVault()

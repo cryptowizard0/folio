@@ -58,9 +58,10 @@ public final class Vault: Sendable {
 
     // MARK: - Notes
 
-    /// The Notes in `scope`, most recently modified first. Served from the index (no file reads).
-    public func notes(in scope: NoteScope) throws -> [Note] {
-        try index.notes(in: scope)
+    /// The Notes in `scope`: Pinned Notes first, each group sorted by `order`.
+    /// Served from the index (no Note file reads).
+    public func notes(in scope: NoteScope, sortedBy order: NoteOrder = .modified) throws -> [Note] {
+        try applyingPins(to: order.sort(index.notes(in: scope)))
     }
 
     /// Creates an empty Untitled note in the scope's Notebook; from All notes it goes into Inbox
@@ -97,9 +98,10 @@ public final class Vault: Sendable {
     public func save(_ body: String, to id: NoteID) throws -> Note {
         try mutation.withLock {
             let onDisk = try readText(id)
+            try keepUnreconciledExternalEdit(onDisk, of: id, about: body)
             let text = NoteText(frontMatter: onDisk.frontMatter, body: body)
             try files.write(Data(text.text.utf8), to: layout.url(id.path))
-            return try indexFile(at: id.path, text: text)
+            return try withPin(indexFile(at: id.path, text: text))
         }
     }
 
@@ -113,14 +115,15 @@ public final class Vault: Sendable {
                 throw VaultError.noteNotFound(id)
             }
             guard let wanted = Titles.sanitize(title), wanted != current.title else {
-                return try index.note(at: id.path) ?? indexFile(at: id.path, text: readText(id))
+                return try withPin(index.note(at: id.path) ?? indexFile(at: id.path, text: readText(id)))
             }
             let newTitle = Titles.unique(
                 wanted, taken: try titles(inNotebookOf: current.directory), excluding: current.title)
             let newPath = layout.notePath(directory: current.directory, title: newTitle)
             try files.move(layout.url(id.path), to: layout.url(newPath))
             try index.remove(paths: [id.path])
-            return try indexFile(at: newPath, text: readText(NoteID(path: newPath)))
+            try movePins(from: id.path, to: newPath)
+            return try withPin(indexFile(at: newPath, text: readText(NoteID(path: newPath))))
         }
     }
 
@@ -128,23 +131,10 @@ public final class Vault: Sendable {
 
     /// Brings the index in line with the files on disk by comparing modification times, and reports what changed.
     /// Call it after `open` (in the background) and whenever the app becomes active.
+    /// Same as `reconcile(.everything)`; see `Vault+Reconcile.swift`.
     @discardableResult
     public func reconcile() throws -> [VaultChange] {
-        try mutation.withLock {
-            var indexed = try index.modificationTimes()
-            var changes: [VaultChange] = []
-            for path in noteFiles(under: VaultLayout.notebooks) {
-                let known = indexed.removeValue(forKey: path)
-                let modified = try files.modificationDate(layout.url(path)).timeIntervalSince1970
-                guard known != modified else { continue }
-                try indexFile(at: path, text: try readText(NoteID(path: path)))
-                changes.append(known == nil ? .noteAdded(NoteID(path: path)) : .noteModified(NoteID(path: path)))
-            }
-            let removed = indexed.keys.sorted()
-            try index.remove(paths: removed)
-            changes += removed.map { .noteRemoved(NoteID(path: $0)) }
-            return changes
-        }
+        try reconcile(.everything)
     }
 
     // MARK: - Index maintenance

@@ -27,6 +27,10 @@ struct FolioApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
                     store.saveAll()
                 }
+                // Catch up with external changes made while Folio was in the background.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    store.appDidBecomeActive()
+                }
         }
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -34,6 +38,7 @@ struct FolioApp: App {
                     .keyboardShortcut("n")
                     .disabled(store.phase != .ready)
             }
+            OrganizeCommands(store: store)
             CommandGroup(before: .toolbar) {
                 ForEach(ViewMode.allCases) { mode in
                     Button(mode.title) { store.chooseViewMode(mode) }

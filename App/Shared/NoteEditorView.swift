@@ -26,6 +26,7 @@ struct NoteEditorView: View {
                     content
                 }
                 .navigationTitle(note.notebook ?? "全部笔记")
+                .overlay { if store.openNoteIsDownloading { DownloadingNoteView() } }
                 .onChange(of: titleFocused) { _, focused in
                     if !focused { store.commitTitle() }
                 }
