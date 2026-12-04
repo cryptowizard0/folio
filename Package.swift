@@ -18,9 +18,15 @@ let package = Package(
                 .product(name: "FolioReader", package: "FolioKit"),
             ],
             path: ".",
-            exclude: ["Packages", "docs", "README.md", "GLOSSARY.md", "CLAUDE.md", "project.yml"],
+            exclude: ["Packages", "docs", "README.md", "GLOSSARY.md", "CLAUDE.md", "project.yml", "Tools", "scripts"],
             sources: ["App"],
             resources: [.copy("Resources/Preview")]
+        ),
+        // Ticket #8: times Vault-layer operations on a large Vault (docs/perf.md). Build with -c release.
+        .executableTarget(
+            name: "FolioPerf",
+            dependencies: [.product(name: "FolioCore", package: "FolioKit")],
+            path: "Tools/FolioPerf"
         ),
     ]
 )

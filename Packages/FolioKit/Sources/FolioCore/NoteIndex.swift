@@ -56,6 +56,17 @@ final class NoteIndex: Sendable {
                 """)
         }
         migrator.registerMigration("v2-ticket6-book", migrate: createBookTable) // NoteIndex+Books.swift
+        migrator.registerMigration("v3-ticket8-note-fts-rowid") { db in
+            // note_fts.path is UNINDEXED, so finding a Note's text by path scanned every Note: each write was
+            // O(n) and indexing a Vault O(n²). `note.fts_rowid` points at the Note's note_fts row instead.
+            try db.execute(sql: """
+                ALTER TABLE note ADD COLUMN fts_rowid INTEGER;
+                CREATE TEMP TABLE fts_paths AS SELECT rowid AS fts_rowid, path FROM note_fts;
+                CREATE INDEX temp.fts_paths_path ON fts_paths(path);
+                UPDATE note SET fts_rowid = fts_paths.fts_rowid FROM fts_paths WHERE fts_paths.path = note.path;
+                DROP TABLE fts_paths;
+                """)
+        }
         return migrator
     }
 
@@ -63,17 +74,17 @@ final class NoteIndex: Sendable {
 
     func upsert(_ note: IndexedNote) throws {
         try db.write { db in
-            try db.execute(
-                sql: """
-                    INSERT INTO note (path, notebook, title, snippet, modified) VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT(path) DO UPDATE SET notebook = excluded.notebook, title = excluded.title,
-                      snippet = excluded.snippet, modified = excluded.modified
-                    """,
-                arguments: [note.path, note.notebook, note.title, note.snippet, note.modified])
-            try db.execute(sql: "DELETE FROM note_fts WHERE path = ?", arguments: [note.path])
+            try Self.removeText(of: note.path, in: db)
             try db.execute(
                 sql: "INSERT INTO note_fts (path, title, body) VALUES (?, ?, ?)",
                 arguments: [note.path, note.title, note.body])
+            try db.execute(
+                sql: """
+                    INSERT INTO note (path, notebook, title, snippet, modified, fts_rowid) VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(path) DO UPDATE SET notebook = excluded.notebook, title = excluded.title,
+                      snippet = excluded.snippet, modified = excluded.modified, fts_rowid = excluded.fts_rowid
+                    """,
+                arguments: [note.path, note.notebook, note.title, note.snippet, note.modified, db.lastInsertedRowID])
         }
     }
 
@@ -81,9 +92,16 @@ final class NoteIndex: Sendable {
         guard !paths.isEmpty else { return }
         try db.write { db in
             for path in paths {
+                try Self.removeText(of: path, in: db)
                 try db.execute(sql: "DELETE FROM note WHERE path = ?", arguments: [path])
-                try db.execute(sql: "DELETE FROM note_fts WHERE path = ?", arguments: [path])
             }
+        }
+    }
+
+    /// Deletes the Note's note_fts row, found through `note.fts_rowid` (never by path: see the migration).
+    private static func removeText(of path: String, in db: Database) throws {
+        if let rowID = try Int64.fetchOne(db, sql: "SELECT fts_rowid FROM note WHERE path = ?", arguments: [path]) {
+            try db.execute(sql: "DELETE FROM note_fts WHERE rowid = ?", arguments: [rowID])
         }
     }
 

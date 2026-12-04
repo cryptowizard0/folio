@@ -191,14 +191,23 @@ public final class Vault: Sendable {
         // resolve symlinks such as /var → /private/var, which breaks relative paths).
         guard let enumerator = FileManager.default.enumerator(atPath: layout.url(directory).path) else { return [] }
         var paths: [String] = []
-        while let relative = enumerator.nextObject() as? String {
-            if (relative as NSString).lastPathComponent.hasPrefix(".") {
-                enumerator.skipDescendants()
-                continue
-            }
-            let path = "\(directory)/\(relative)"
-            if NotePath(path) != nil, enumerator.fileAttributes?[.type] as? FileAttributeType == .typeRegular {
-                paths.append(path)
+        // One autorelease pool per entry: the enumerator's strings and attribute dictionaries would otherwise
+        // pile up until the caller's pool drains (~1 KB per file).
+        var done = false
+        while !done {
+            autoreleasepool {
+                guard let relative = enumerator.nextObject() as? String else {
+                    done = true
+                    return
+                }
+                if (relative as NSString).lastPathComponent.hasPrefix(".") {
+                    enumerator.skipDescendants()
+                    return
+                }
+                let path = "\(directory)/\(relative)"
+                if NotePath(path) != nil, enumerator.fileAttributes?[.type] as? FileAttributeType == .typeRegular {
+                    paths.append(path)
+                }
             }
         }
         return paths

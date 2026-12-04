@@ -124,9 +124,11 @@ final class AppStore {
             // Show the old index right away, then catch up with the disk in the background.
             await reloadLists()
             phase = .ready
+            DevLaunch.mark("Vault open, lists shown")
             startWatching(url)
             _ = try? await worker.run { try $0.purgeExpiredTrash() } // Trash items older than 30 days
             await reconcileExternalChanges(.everything)
+            DevLaunch.mark("launch reconcile done")
         } catch {
             errorMessage = "无法打开 Vault：\(error.localizedDescription)"
             phase = .needsVault(vaultWasMissing: false)

@@ -9,8 +9,11 @@ struct CoordinatedFiles: Sendable {
     func read(_ url: URL) throws -> Data {
         var coordinationError: NSError?
         var result: Result<Data, Error> = .failure(CocoaError(.fileReadUnknown))
-        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { url in
-            result = Result { try Data(contentsOf: url) }
+        // Drained per file: reconcile reads every Note in one Vault worker call.
+        autoreleasepool {
+            NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { url in
+                result = Result { try Data(contentsOf: url) }
+            }
         }
         if let coordinationError { throw coordinationError }
         return try result.get()
