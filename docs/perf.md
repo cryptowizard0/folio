@@ -1,0 +1,97 @@
+# 性能验收（1 万篇 Note）
+
+Ticket #8，对照 spec #1 的性能指标。本机没有 Xcode，Instruments 和 Xcode 打出来的 `.app` 都用不了，所以这里只测了 **Vault** 接口层和 SwiftPM 的 dev 构建（`FolioDevApp`）。必须用 Instruments 或正式 `.app` 才能测的项目列在最后。
+
+测量环境：Apple M2、16 GB 内存、macOS 15.6.1、Swift 6.1.2（Command Line Tools）、release 构建（`-c release`），系统自带 SQLite 3.43。
+
+## 测试数据
+
+`scripts/generate-vault.swift` 生成一个测试 **Vault**，内容由种子决定（同一个种子每次生成的内容都一样）：
+
+```sh
+scripts/generate-vault.swift /tmp/folio-perf/Vault            # 默认 10,000 篇，--notes N、--seed S 可调
+```
+
+- 10,000 篇 **Note**，共 15 MB Markdown，文件夹共 43 MB；中文为主，夹杂英文、列表、任务列表、代码块；约 10% 是长文
+- 分布在 20 个 **Notebook**（含 **Inbox**）里，约 10% 在 Obsidian 式的子文件夹里，约 1% 直接放在 `Notebooks/` 下，约 5% 带 front matter
+- 修改时间随机分布在三年内
+- 每篇都含「全文搜索」，每 10 篇含一次「Swift」，「龘」不出现，方便基准测试有确定的命中
+
+## 方法
+
+1. **Vault 层基准测试**：`Packages/FolioKit/Tests/FolioCoreTests/PerformanceTests.swift`。它会调用生成脚本，在临时目录造一个 1 万篇的 Vault，以后的运行直接复用。默认跳过，设了 `FOLIO_PERF=1` 才跑，CI 已设置。
+
+   ```sh
+   cd Packages/FolioKit
+   FOLIO_PERF=1 LIBRARY_PATH="$(xcrun --show-sdk-path)/usr/lib" swift test --filter Performance
+   ```
+
+   测试内容：搜索（9 个查询，每个取 5 次的中位数，要求 ≤ 100ms）、从编辑过的 **Note** 切换到另一篇（保存 + 读取，9 次的中位数，要求 ≤ 50ms），以及没有索引时给 1 万篇建索引（≤ 40 秒；spec 没有给这一项定指标，这条测试用来防止建索引的耗时随 Note 数平方增长）。第一次运行要生成 Vault 并建索引，debug 构建下约 40 秒；之后约 3 秒。
+
+2. **计时工具**：`Tools/FolioPerf`（只在根目录的 dev `Package.swift` 里），按 App 启动的顺序调用 Vault 接口并计时，最后打印进程内存。每次测量都开一个新进程：
+
+   ```sh
+   LIBRARY_PATH="$(xcrun --show-sdk-path)/usr/lib" swift build -c release --product FolioPerf
+   /usr/bin/time -l .build/release/FolioPerf /tmp/folio-perf/Vault /tmp/folio-perf/index.sqlite --rebuild  # 没有索引（新 Mac 首次启动）
+   /usr/bin/time -l .build/release/FolioPerf /tmp/folio-perf/Vault /tmp/folio-perf/index.sqlite            # 已有索引（以后每次启动）
+   ```
+
+3. **dev App**：`FOLIO_DEV_VAULT=<文件夹>` 让 SwiftPM 构建的 `FolioDevApp` 直接打开这个文件夹，不弹选择框、不用书签（security-scoped 书签只能在创建它的那个 App 里解析）。它还会在 stderr 打出启动里程碑，时间从进程启动算起。这些钩子在 `App/Shared/DevLaunch.swift` 里，用 `#if SWIFT_PACKAGE` 包住，不会编进 Xcode 构建的正式 App。内存用 `footprint <pid>` 读，即 Activity Monitor「内存」一栏的数字。
+
+   ```sh
+   LIBRARY_PATH="$(xcrun --show-sdk-path)/usr/lib" swift build -c release --product FolioDevApp
+   FOLIO_DEV_VAULT=/tmp/folio-perf/Vault .build/release/FolioDevApp
+   ```
+
+   注意：dev App 没有沙盒，索引会写到真实的 `~/Library/Application Support/Folio/Index/` 下（1 万篇约 54 MB），测完记得删掉。
+
+## 结果
+
+### 对照 spec 指标
+
+| 指标 | 目标 | 测得（1 万篇） | 结论 |
+|---|---|---|---|
+| 搜索（Vault 层） | ≤ 100ms | 中位数 0.1–43ms，最慢的是「全文搜索」（命中全部 1 万篇）43ms；1–2 个字走 `LIKE` 的 19–25ms | 达标 |
+| 切换 **Note**（Vault 层：下载状态 + 读正文） | ≤ 50ms | 中位数 0.8ms，p95 1.0ms | 达标 |
+| 从编辑过的 **Note** 切走（保存 + 读下一篇） | ≤ 50ms | 修复前：中位数 11.6ms，p95 26ms，最大 140ms；修复后：中位数 2.8ms，p95 3.3ms | 修复后达标 |
+| 冷启动到显示列表（dev App，已有索引） | 到可编辑 ≤ 500ms | 进程启动后 300–360ms 列表就绪（小 Vault 214ms） | 大概率达标，需用 Instruments 复核「可编辑」 |
+| 空闲内存（dev App，启动并核对完、未打开 Note） | ≤ 80MB | App 进程 66–70MB（小 Vault 45MB）；另有 WebKit 的 3 个辅助进程约 22MB | App 进程达标，算上 WebKit 辅助进程约 88MB，见下 |
+| 安装包 | ≤ 15MB | dev 构建的可执行文件只含 arm64：8.2MB，strip 后 4.9MB；资源很小 | 估计达标（universal 约翻倍），需用正式 `.app` 复核 |
+
+### Vault 层分项（`FolioPerf`，release）
+
+| 操作 | 没有索引 | 已有索引 |
+|---|---|---|
+| `Vault.open` | 6–16ms | 6–13ms |
+| `notebooks()` | 4–7ms | 3–6ms |
+| `notes(.allNotes)`（启动时的第一次，SQLite 页缓存是冷的） | —（索引为空） | 62–126ms |
+| `notes(.allNotes)`（之后每次） | 45–53ms | 44–45ms |
+| `notes(.allNotes, sortedBy: .title)`（按拼音排序） | 146–163ms | 150–153ms |
+| `notes(.notebook("工作"))`（约 500 篇） | 2.5ms | 2.3ms |
+| 启动后的 `reconcile(.everything)` | 修复前 43.7 秒，修复后 14.1–15.2 秒 | 1.2–1.3 秒（没有改动） |
+| 进程内存峰值（`peak memory footprint`） | 修复前 167MB，修复后 29MB | 修复前 150MB，修复后 34MB |
+
+dev App 首次打开（没有索引）：880ms 时列表出现，但还是空的，16.5 秒后后台对账完成、列表填满，之后空闲内存 68MB。
+
+## 修掉的问题
+
+1. **建索引的耗时随 Note 数平方增长，每次保存都要扫一遍全部 Note**（`NoteIndex`）。`note_fts.path` 是 `UNINDEXED` 列，`DELETE FROM note_fts WHERE path = ?` 每次都扫描整个全文表。所以每次保存或重新索引一篇 **Note**，耗时都和 Vault 里的 Note 总数成正比。新迁移 `ticket8-note-fts-rowid` 给 `note` 表加了 `fts_rowid`，按 rowid 删除全文行。迁移时会把旧索引里的对应关系补上，不用重建。效果：1 万篇建索引从 43.7 秒降到 14–15 秒（debug 下从 48 秒降到 19 秒）；保存从 O(n) 变成 O(1)，「从编辑过的 Note 切走」的 p95 从 26ms 降到 3.3ms。
+2. **对账时内存暴涨**（`NoteFileState`、`noteFiles(under:)`、`CoordinatedFiles.read`）。对账在 Vault worker 的一次调用里遍历全部 Note，而 GCD 每个任务结束时才释放一次 autorelease pool。所以每个文件的 File Provider 查询、目录枚举、`NSFileCoordinator` 产生的临时对象，都要攒到全部 1 万篇处理完才释放：没有改动的对账会让进程常驻内存从 24MB 涨到 82MB，建索引时峰值 167MB。现在每个文件各用一个 autorelease pool：峰值降到 29–34MB，对账后常驻内存 31MB。
+
+## 已知风险（未修）
+
+- **启动和每次切回 App 时的全量对账要占用 Vault worker 约 1.2 秒**（1 万篇、没有改动；约一半时间花在每个文件的 iCloud 资源属性查询上）。worker 是串行队列，这段时间里点选 **Note**、保存、搜索都要排队，体感上切换 **Note** 会超过 50ms。可以考虑把「扫描磁盘、对比修改时间」这一步移出串行队列，只把真正的改动放回队列里应用；不过这要改 #5 的对账结构，留给后续 issue。
+- **首次打开大 Vault 时，列表要等全部建完索引才出现**（1 万篇约 15 秒）。剩下的耗时大约 40% 是每个文件的 `NSFileCoordinator` 读取，30% 是每篇单独提交 SQLite 事务（FTS5 flush + WAL）。批量提交可以再省大约三分之一。
+- **按标题排序**的 All notes 列表每次重新加载约 150ms（拼音比较 1 万次），在 worker 上执行，但每次改动后 `reloadLists` 都会再算一遍。可以缓存排序键。
+- **WebKit 辅助进程**：启动时就创建好的预览 `WKWebView` 会带出 GPU、Networking、WebContent 三个进程，空闲时共约 22MB。Activity Monitor 默认不把它们算进 Folio，但如果「空闲内存 ≤ 80MB」要算上它们，就会超标约 8MB。
+- 1 万篇时偶尔出现系统警告 `Application performed a reentrant operation in its NSTableView delegate`（SwiftUI `List` 在对账后更新 1 万行时出现），暂时没有观察到可见的问题。
+- CI 的 runner 可能比 M2 慢。搜索最慢的查询在本机约 43ms，还有一倍余量；如果 CI 上抖动，先看 runner 是否偏慢。
+
+## 还需要 Instruments 或 Xcode 构建的 `.app` 才能测的
+
+这些要在装有 Xcode 的机器上，用 XcodeGen 生成工程、打出 Release 的 `.app` 后测：
+
+- **冷启动到可编辑 ≤ 500ms**：用 Instruments 的 App Launch 模板，从进程启动量到第一帧，再量到编辑器可以输入。上面的 300–360ms 只量到列表数据就绪，没有包括第一帧渲染，也不是真正的冷启动：没有清空磁盘缓存，本机没有 `sudo purge`。
+- **UI 中切换 Note ≤ 50ms**：从点选列表到正文显示在 `NSTextView` 里（含高亮），以及分栏模式下的预览刷新。用 Time Profiler 或 os_signpost 测。
+- **空闲内存 ≤ 80MB**：沙盒内正式 `.app` 的空闲内存，打开一篇 **Note**（含预览）后再测一次。要说明是否算上 WebKit 辅助进程。
+- **安装包 ≤ 15MB**：Release、universal（arm64 + x86_64）的 `Folio.app` 大小（`du -sh`）。等 highlight.js 打包进来后要再测一次。

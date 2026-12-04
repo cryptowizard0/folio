@@ -1,0 +1,116 @@
+import Foundation
+import Testing
+import FolioCore
+
+/// Ticket #8: performance targets checked at the Vault interface on a 10,000-Note Vault made by
+/// `scripts/generate-vault.swift`. Off by default because building and indexing the Vault takes a while;
+/// run with `FOLIO_PERF=1 swift test --filter Performance` (CI sets `FOLIO_PERF=1`). See docs/perf.md.
+@Suite("性能（1 万篇 Note）", .serialized, .enabled(if: LargeVault.isEnabled, "set FOLIO_PERF=1 to run"))
+struct PerformanceTests {
+    /// Spec #1 user story 55.
+    static let searchBudget: Duration = .milliseconds(100)
+
+    @Test(
+        "1 万篇 Note 的 Vault 上，搜索在 100ms 内返回（中文、英文、1–2 个字的短查询、没有结果的查询）",
+        arguments: ["全文搜索", "红烧肉的关键", "trigram", "Swift", "搜索", "搜", "的", "龘", "不存在的词语"])
+    func searchIsFastOnTenThousandNotes(query: String) throws {
+        let vault = try LargeVault.shared.get()
+
+        let results = try vault.search(query) // warm-up (SQLite page cache), like a user's second keystroke
+        let time = try LargeVault.median(of: 5) { _ in _ = try vault.search(query) }
+
+        if !["龘", "不存在的词语"].contains(query) { #expect(!results.notes.isEmpty) }
+        #expect(time <= Self.searchBudget, "search(\"\(query)\") took \(time)")
+    }
+
+    /// Spec #1 user story 86, at the Vault layer: what the app's worker runs when the user picks another Note
+    /// after typing in the open one (save it, then check its download state and read the next one).
+    @Test("1 万篇 Note 的 Vault 上，从编辑过的 Note 切换到另一篇（保存 + 读取）在 50ms 内")
+    func switchingFromAnEditedNoteIsFast() throws {
+        let vault = try LargeVault.shared.get()
+        let notes = try vault.notes(in: .allNotes)
+        let pairs = (0..<9).map { i in (notes[i * 997].id, notes[i * 997 + 1].id) }
+
+        let time = try LargeVault.median(of: pairs.count) { i in
+            let (edited, next) = pairs[i]
+            let body = try vault.body(of: edited)
+            defer { _ = try? vault.save(body, to: edited) }
+            try vault.save(body + "\n补一句。", to: edited)
+            _ = vault.downloadState(of: next)
+            _ = try vault.body(of: next)
+        }
+
+        #expect(time <= .milliseconds(50), "switching took \(time)")
+    }
+
+    /// First launch on a Mac with no index yet (or after the index was thrown away): the lists fill in once
+    /// the background reconcile has read every Note. No spec target; this guards against indexing going
+    /// quadratic in the number of Notes (each Note's index write must not scan every other Note).
+    @Test("没有索引时，1 万篇 Note 的 Vault 在 40 秒内建好索引")
+    func indexingTenThousandNotesFromScratch() throws {
+        let indexURL = FileManager.default.temporaryDirectory.appending(path: "FolioPerf-\(UUID().uuidString)/index.sqlite")
+        defer { try? FileManager.default.removeItem(at: indexURL.deletingLastPathComponent()) }
+        let vault = try Vault.open(at: try LargeVault.root.get(), indexURL: indexURL)
+
+        var changes: [VaultChange] = []
+        let time = try ContinuousClock().measure { changes = try vault.reconcile() }
+
+        #expect(changes.count == LargeVault.noteCount)
+        #expect(try vault.notes(in: .allNotes).count == LargeVault.noteCount)
+        #expect(time <= .seconds(40), "indexing took \(time)")
+    }
+}
+
+/// The 10,000-Note Vault, generated once per machine into the temp directory (and reused by later runs),
+/// opened and reconciled once per test process.
+enum LargeVault {
+    static let noteCount = 10_000
+    static var isEnabled: Bool { ProcessInfo.processInfo.environment["FOLIO_PERF"] == "1" }
+
+    private static let base = FileManager.default.temporaryDirectory
+        .appending(path: "FolioPerf-\(noteCount)-v1", directoryHint: .isDirectory)
+
+    /// The Vault folder (generated on first use).
+    static let root: Result<URL, any Error> = Result {
+        let root = base.appending(path: "Vault", directoryHint: .isDirectory)
+        if !FileManager.default.fileExists(atPath: root.path) { try generate(into: root) }
+        return root
+    }
+
+    /// The Vault, opened with an index kept next to it (so later runs start from an up-to-date index) and reconciled.
+    static let shared: Result<Vault, any Error> = Result {
+        let vault = try Vault.open(at: try root.get(), indexURL: base.appending(path: "Index/index.sqlite"))
+        try vault.reconcile()
+        return vault
+    }
+
+    /// Runs the generator script into a scratch folder, then moves it into place, so an interrupted run
+    /// never leaves a half-built Vault behind.
+    private static func generate(into root: URL) throws {
+        let script = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent() // FolioKit
+            .deletingLastPathComponent().deletingLastPathComponent() // repo root
+            .appending(path: "scripts/generate-vault.swift")
+        let scratch = root.deletingLastPathComponent().appending(path: "Vault-\(UUID().uuidString)")
+        try? FileManager.default.removeItem(at: scratch)
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/env")
+        process.arguments = ["swift", script.path, scratch.path, "--notes", String(noteCount)]
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "generate-vault.swift failed"])
+        }
+        try FileManager.default.moveItem(at: scratch, to: root)
+    }
+
+    /// The median duration of `runs` calls.
+    static func median(of runs: Int, _ body: (Int) throws -> Void) rethrows -> Duration {
+        let clock = ContinuousClock()
+        var times: [Duration] = []
+        for run in 0..<runs {
+            times.append(try clock.measure { try body(run) })
+        }
+        return times.sorted()[runs / 2]
+    }
+}

@@ -21,6 +21,7 @@ enum VaultBookmark {
     }
 
     static func resolve() -> Resolution {
+        if let url = DevLaunch.vaultOverride { return .found(url) } // dev build only
         guard let data = UserDefaults.standard.data(forKey: key) else { return .none }
         var isStale = false
         guard let url = try? URL(

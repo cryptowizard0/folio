@@ -19,10 +19,14 @@ struct NoteFileState {
     var hasICloudConflicts: Bool
 
     init(_ url: URL) throws {
-        let values = try url.resourceValues(forKeys: [
-            .contentModificationDateKey, .isUbiquitousItemKey,
-            .ubiquitousItemDownloadingStatusKey, .ubiquitousItemHasUnresolvedConflictsKey,
-        ])
+        // Drained here: reconcile calls this for every Note in one go (one autorelease pool per Vault worker
+        // call), and the File Provider lookups behind these keys leave ~4 KB per file until the pool drains.
+        let values = try autoreleasepool {
+            try url.resourceValues(forKeys: [
+                .contentModificationDateKey, .isUbiquitousItemKey,
+                .ubiquitousItemDownloadingStatusKey, .ubiquitousItemHasUnresolvedConflictsKey,
+            ])
+        }
         modified = (values.contentModificationDate ?? .distantPast).timeIntervalSince1970
         let ubiquitous = values.isUbiquitousItem == true
         let status = values.ubiquitousItemDownloadingStatus
