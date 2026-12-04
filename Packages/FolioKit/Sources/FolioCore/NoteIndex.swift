@@ -1,0 +1,190 @@
+import Foundation
+import GRDB
+
+/// Everything the index stores about one Note file. Derived from the file; the file always wins.
+struct IndexedNote: Sendable {
+    var path: String
+    var notebook: String?
+    var title: String
+    var snippet: String
+    var modified: Double
+    var body: String
+    var tags: [String] = []
+    /// Listed before iCloud downloaded the file: title only, no text yet (see `Vault.indexPlaceholder`).
+    var isPlaceholder = false
+}
+
+/// The local SQLite index (not synced; one per device). It's a cache: if it can't be opened or
+/// migrated it is deleted and rebuilt, and `Vault.reconcile()` repopulates it from the files.
+///
+/// Schema changes: append a new migration to `migrator` (never edit a shipped one). A migration
+/// that changes data derived from Note files should `DELETE FROM note` / `DELETE FROM note_fts`
+/// so the next reconcile re-reads every file.
+final class NoteIndex: Sendable {
+    let db: any DatabaseWriter
+
+    init(url: URL) throws {
+        do {
+            db = try Self.openAndMigrate(url)
+        } catch {
+            // Corrupt or unreadable: drop it and start over.
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(at: URL(filePath: url.path + suffix))
+            }
+            db = try Self.openAndMigrate(url)
+        }
+    }
+
+    private static func openAndMigrate(_ url: URL) throws -> DatabasePool {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let pool = try DatabasePool(path: url.path)
+        try migrator.migrate(pool)
+        return pool
+    }
+
+    private static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("v1-note") { db in
+            try db.execute(sql: """
+                CREATE TABLE note (
+                  path     TEXT PRIMARY KEY,
+                  notebook TEXT,
+                  title    TEXT NOT NULL,
+                  snippet  TEXT NOT NULL,
+                  modified REAL NOT NULL,
+                  tags     TEXT NOT NULL DEFAULT '[]'  -- front matter tags (JSON array)
+                );
+                CREATE INDEX note_notebook_modified ON note(notebook, modified DESC);
+                CREATE VIRTUAL TABLE note_fts USING fts5(path UNINDEXED, title, body, tokenize='trigram');
+                """)
+        }
+        migrator.registerMigration("v2-ticket6-book", migrate: createBookTable) // NoteIndex+Books.swift
+        migrator.registerMigration("v3-ticket8-note-fts-rowid") { db in
+            // note_fts.path is UNINDEXED, so finding a Note's text by path scanned every Note: each write was
+            // O(n) and indexing a Vault O(n²). `note.fts_rowid` points at the Note's note_fts row instead.
+            try db.execute(sql: """
+                ALTER TABLE note ADD COLUMN fts_rowid INTEGER;
+                CREATE TEMP TABLE fts_paths AS SELECT rowid AS fts_rowid, path FROM note_fts;
+                CREATE INDEX temp.fts_paths_path ON fts_paths(path);
+                UPDATE note SET fts_rowid = fts_paths.fts_rowid FROM fts_paths WHERE fts_paths.path = note.path;
+                DROP TABLE fts_paths;
+                """)
+        }
+        migrator.registerMigration("v4-review-note-placeholder") { db in
+            // Remembers which entries were listed before iCloud downloaded the file, so the first edit after the
+            // download lands isn't mistaken for a collision with an external edit.
+            try db.execute(sql: "ALTER TABLE note ADD COLUMN placeholder INTEGER NOT NULL DEFAULT 0")
+        }
+        migrator.registerMigration("v5-review-note-tags") { db in
+            // The tags column was never filled: re-read every Note on the next reconcile.
+            try db.execute(sql: "DELETE FROM note; DELETE FROM note_fts")
+        }
+        return migrator
+    }
+
+    // MARK: Writes
+
+    func upsert(_ note: IndexedNote) throws {
+        try db.write { db in
+            try Self.removeText(of: note.path, in: db)
+            try db.execute(
+                sql: "INSERT INTO note_fts (path, title, body) VALUES (?, ?, ?)",
+                arguments: [note.path, note.title, note.body])
+            try db.execute(
+                sql: """
+                    INSERT INTO note (path, notebook, title, snippet, modified, fts_rowid, placeholder, tags)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(path) DO UPDATE SET notebook = excluded.notebook, title = excluded.title,
+                      snippet = excluded.snippet, modified = excluded.modified, fts_rowid = excluded.fts_rowid,
+                      placeholder = excluded.placeholder, tags = excluded.tags
+                    """,
+                arguments: [note.path, note.notebook, note.title, note.snippet, note.modified, db.lastInsertedRowID,
+                            note.isPlaceholder, Self.encodeTags(note.tags)])
+        }
+    }
+
+    func remove(paths: [String]) throws {
+        guard !paths.isEmpty else { return }
+        try db.write { db in
+            for path in paths {
+                try Self.removeText(of: path, in: db)
+                try db.execute(sql: "DELETE FROM note WHERE path = ?", arguments: [path])
+            }
+        }
+    }
+
+    /// Deletes the Note's note_fts row, found through `note.fts_rowid` (never by path: see the migration).
+    private static func removeText(of path: String, in db: Database) throws {
+        if let rowID = try Int64.fetchOne(db, sql: "SELECT fts_rowid FROM note WHERE path = ?", arguments: [path]) {
+            try db.execute(sql: "DELETE FROM note_fts WHERE rowid = ?", arguments: [rowID])
+        }
+    }
+
+    // MARK: Reads
+
+    /// Notes in a scope, newest modification first.
+    func notes(in scope: NoteScope) throws -> [Note] {
+        try db.read { db in
+            let rows: [Row]
+            switch scope {
+            case .allNotes:
+                rows = try Row.fetchAll(db, sql: "SELECT * FROM note ORDER BY modified DESC, path")
+            case .notebook(let name):
+                rows = try Row.fetchAll(
+                    db, sql: "SELECT * FROM note WHERE notebook = ? ORDER BY modified DESC, path", arguments: [name])
+            }
+            return rows.map(Self.note(from:))
+        }
+    }
+
+    func note(at path: String) throws -> Note? {
+        try db.read { db in
+            try Row.fetchOne(db, sql: "SELECT * FROM note WHERE path = ?", arguments: [path]).map(Self.note(from:))
+        }
+    }
+
+    /// Path → modification time for every indexed Note (for reconciling against the disk).
+    func modificationTimes() throws -> [String: Double] {
+        try db.read { db in
+            var result: [String: Double] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT path, modified FROM note") {
+                result[row["path"]] = row["modified"]
+            }
+            return result
+        }
+    }
+
+    /// Paths of the Notes listed as placeholders (iCloud hasn't downloaded them yet).
+    func placeholderPaths() throws -> Set<String> {
+        try db.read { db in Set(try String.fetchAll(db, sql: "SELECT path FROM note WHERE placeholder")) }
+    }
+
+    func isPlaceholder(at path: String) throws -> Bool {
+        try db.read { db in
+            try Bool.fetchOne(db, sql: "SELECT placeholder FROM note WHERE path = ?", arguments: [path]) ?? false
+        }
+    }
+
+    static func note(from row: Row) -> Note {
+        let path: String = row["path"]
+        let notebook: String? = row["notebook"]
+        return Note(
+            id: NoteID(path: path),
+            title: row["title"],
+            notebook: notebook,
+            subpath: NotePath(path)?.subpath,
+            snippet: row["snippet"],
+            modified: Date(timeIntervalSince1970: row["modified"]),
+            tags: decodeTags(row["tags"])
+        )
+    }
+
+    /// The `tags` column holds a JSON array of strings.
+    private static func encodeTags(_ tags: [String]) -> String {
+        (try? JSONEncoder().encode(tags)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+    }
+
+    private static func decodeTags(_ json: String?) -> [String] {
+        json.flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) } ?? []
+    }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <head><meta name="dtb:uid" content="urn:uuid:00000000-0000-0000-0000-000000000003"/></head>
+  <docTitle><text>测试书 EPUB3</text></docTitle>
+  <navMap>
+    <navPoint id="n1" playOrder="1"><navLabel><text>NCX 第一章（不应使用）</text></navLabel><content src="text/ch1.xhtml"/></navPoint>
+  </navMap>
+</ncx>
