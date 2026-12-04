@@ -18,7 +18,11 @@ let package = Package(
                 .product(name: "FolioReader", package: "FolioKit"),
             ],
             path: ".",
-            exclude: ["Packages", "docs", "README.md", "GLOSSARY.md", "CLAUDE.md", "project.yml", "Tools", "scripts"],
+            exclude: [
+                "Packages", "docs", "README.md", "GLOSSARY.md", "CLAUDE.md", "project.yml", "Tools", "scripts",
+                // Xcode's outputs (gitignored): build/ holds package checkouts with their own resources.
+                "build", "Folio.xcodeproj", "Config",
+            ],
             sources: ["App"],
             resources: [.copy("Resources/Preview")]
         ),
