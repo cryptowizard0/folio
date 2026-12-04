@@ -51,6 +51,13 @@ targets:
         DEAD_CODE_STRIPPING: YES
         SWIFT_STRICT_CONCURRENCY: complete
         GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Release:
+          # Strip symbols in every Release build, not only when archiving, so a locally built Folio.app is what
+          # ships and CI's 15 MB check measures the real size (unstripped universal: 17.5 MB; stripped: 10.3 MB).
+          # Symbols stay in the dSYM.
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_INSTALLED_PRODUCT: YES
 schemes:
   Folio:
     build:
