@@ -23,7 +23,7 @@ public struct BookMetadata: Hashable, Sendable {
     public static func read(from url: URL, format: BookFormat) -> BookMetadata {
         switch format {
         case .pdf: PDFMetadataReader.read(from: url)
-        case .epub: (try? EPUBMetadataReader.read(from: url)) ?? BookMetadata()
+        case .epub: (try? EPUBBook.bookMetadata(from: url)) ?? BookMetadata()
         }
     }
 }

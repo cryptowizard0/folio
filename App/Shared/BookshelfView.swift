@@ -194,11 +194,9 @@ struct BookReaderView: View {
                     store.readingPositionDidChange(position)
                 }
             case .epub:
-                // Ticket #7: replace with
-                // `EPUBReaderView(book:, url:, initialPosition: store.shelf.initialPosition) { store.readingPositionDidChange($0) }`
-                // reporting `.epub(spine:progression:)` on every page turn.
-                ContentUnavailableView("EPUB 阅读器即将推出", systemImage: "book.closed",
-                                       description: Text(book.title))
+                EPUBReaderView(bookID: book.id, url: url, initialPosition: store.shelf.initialPosition) { position in
+                    store.readingPositionDidChange(position)
+                }
             }
         } else {
             ProgressView()

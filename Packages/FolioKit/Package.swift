@@ -34,6 +34,6 @@ let package = Package(
             .product(name: "ZIPFoundation", package: "ZIPFoundation"), // builds EPUB fixtures
         ]),
         .testTarget(name: "FolioEditorTests", dependencies: ["FolioEditor"]),
-        .testTarget(name: "FolioReaderTests", dependencies: ["FolioReader"]),
+        .testTarget(name: "FolioReaderTests", dependencies: ["FolioReader"], resources: [.copy("Fixtures")]), // sample EPUBs
     ]
 )
