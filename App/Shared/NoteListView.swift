@@ -12,6 +12,8 @@ struct NoteListView: View {
             ForEach(store.notes) { note in
                 NoteRow(note: note, showsNotebook: store.sidebarSelection == .allNotes)
                     .tag(note.id)
+                    .draggable(note.id.path)
+                    .contextMenu { NoteContextMenu(note: note) }
             }
         }
         .overlay {
@@ -25,6 +27,9 @@ struct NoteListView: View {
                 Button("新建笔记", systemImage: "square.and.pencil") { store.createNote() }
                     .help("新建笔记（⌘N）")
             }
+            ToolbarItem {
+                NoteOrderMenu()
+            }
         }
     }
 
@@ -32,6 +37,7 @@ struct NoteListView: View {
         switch store.sidebarSelection {
         case .allNotes: "全部笔记"
         case .notebook(let name): name
+        case .trash: "废纸篓"
         }
     }
 }
@@ -42,9 +48,17 @@ struct NoteRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(note.title)
-                .font(.headline)
-                .lineLimit(1)
+            HStack(spacing: 4) {
+                if note.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .accessibilityLabel("已置顶")
+                }
+                Text(note.title)
+                    .font(.headline)
+                    .lineLimit(1)
+            }
             if !note.snippet.isEmpty {
                 Text(note.snippet)
                     .font(.subheadline)

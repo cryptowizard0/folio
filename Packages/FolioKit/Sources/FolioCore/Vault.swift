@@ -58,9 +58,10 @@ public final class Vault: Sendable {
 
     // MARK: - Notes
 
-    /// The Notes in `scope`, most recently modified first. Served from the index (no file reads).
-    public func notes(in scope: NoteScope) throws -> [Note] {
-        try index.notes(in: scope)
+    /// The Notes in `scope`: Pinned Notes first, each group sorted by `order`.
+    /// Served from the index (no Note file reads).
+    public func notes(in scope: NoteScope, sortedBy order: NoteOrder = .modified) throws -> [Note] {
+        try applyingPins(to: order.sort(index.notes(in: scope)))
     }
 
     /// Creates an empty Untitled note in the scope's Notebook; from All notes it goes into Inbox
@@ -99,7 +100,7 @@ public final class Vault: Sendable {
             let onDisk = try readText(id)
             let text = NoteText(frontMatter: onDisk.frontMatter, body: body)
             try files.write(Data(text.text.utf8), to: layout.url(id.path))
-            return try indexFile(at: id.path, text: text)
+            return try withPin(indexFile(at: id.path, text: text))
         }
     }
 
@@ -113,14 +114,15 @@ public final class Vault: Sendable {
                 throw VaultError.noteNotFound(id)
             }
             guard let wanted = Titles.sanitize(title), wanted != current.title else {
-                return try index.note(at: id.path) ?? indexFile(at: id.path, text: readText(id))
+                return try withPin(index.note(at: id.path) ?? indexFile(at: id.path, text: readText(id)))
             }
             let newTitle = Titles.unique(
                 wanted, taken: try titles(inNotebookOf: current.directory), excluding: current.title)
             let newPath = layout.notePath(directory: current.directory, title: newTitle)
             try files.move(layout.url(id.path), to: layout.url(newPath))
             try index.remove(paths: [id.path])
-            return try indexFile(at: newPath, text: readText(NoteID(path: newPath)))
+            try movePins(from: id.path, to: newPath)
+            return try withPin(indexFile(at: newPath, text: readText(NoteID(path: newPath))))
         }
     }
 

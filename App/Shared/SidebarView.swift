@@ -3,6 +3,7 @@ import FolioCore
 
 struct SidebarView: View {
     @Environment(AppStore.self) private var store
+    @State private var renamingNotebook: String?
 
     var body: some View {
         @Bindable var store = store
@@ -16,9 +17,19 @@ struct SidebarView: View {
                 ForEach(store.notebooks) { notebook in
                     Label(notebook.name, systemImage: notebook.isInbox ? "tray" : "book.closed")
                         .tag(SidebarItem.notebook(notebook.name))
+                        .modifier(NotebookRowActions(notebook: notebook) { renamingNotebook = notebook.name })
                 }
             }
+            Label("废纸篓", systemImage: "trash")
+                .tag(SidebarItem.trash)
         }
         .listStyle(.sidebar)
+        .modifier(NotebookPrompts(renaming: $renamingNotebook))
+        .toolbar {
+            ToolbarItem {
+                Button("新建笔记本", systemImage: "folder.badge.plus") { store.isCreatingNotebook = true }
+                    .help("新建笔记本（⌘⇧N）")
+            }
+        }
     }
 }

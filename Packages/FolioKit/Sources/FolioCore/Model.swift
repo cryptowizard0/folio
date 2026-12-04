@@ -47,6 +47,8 @@ public struct Note: Hashable, Sendable, Identifiable {
     public let snippet: String
     /// The file's modification date.
     public let modified: Date
+    /// Pinned Notes come first in every list. Stored in `.folio/pins.json`, not in the file or the index.
+    public internal(set) var isPinned = false
 }
 
 /// Something `reconcile()` found had changed on disk.
@@ -60,4 +62,7 @@ public enum VaultChange: Hashable, Sendable {
 public enum VaultError: Error, Equatable, Sendable {
     case noteNotFound(NoteID)
     case notebookNotFound(String)
+    /// Inbox can't be renamed or deleted in Folio.
+    case inboxIsProtected
+    case trashItemNotFound(String)
 }

@@ -6,10 +6,12 @@ import FolioCore
 enum SidebarItem: Hashable {
     case allNotes
     case notebook(String)
+    case trash
 
+    /// The Notes listed for this item (the Trash shows Trash items instead; see `trashItems`).
     var scope: NoteScope {
         switch self {
-        case .allNotes: .allNotes
+        case .allNotes, .trash: .allNotes
         case .notebook(let name): .notebook(name)
         }
     }
@@ -48,7 +50,27 @@ final class AppStore {
     /// Set after creating a Note: the editor puts the cursor in the title field and clears this.
     var wantsTitleFocus = false
 
-    private var worker: VaultWorker?
+    private(set) var worker: VaultWorker?
+
+    // MARK: Organizing and finding (ticket #4; behaviour in AppStore+Organize.swift)
+
+    /// How every Note list is sorted (Pinned first either way). Device-local preference.
+    var noteOrder: NoteOrder = NoteOrder(rawValue: UserDefaults.standard.string(forKey: "noteOrder") ?? "") ?? .modified {
+        didSet {
+            UserDefaults.standard.set(noteOrder.rawValue, forKey: "noteOrder")
+            if noteOrder != oldValue { Task { await reloadLists() } }
+        }
+    }
+    private(set) var trashItems: [TrashItem] = []
+    /// Shows the ⌘K search sheet.
+    var isSearchPresented = false
+    var searchQuery = "" {
+        didSet { if searchQuery != oldValue { searchQueryChanged() } }
+    }
+    var searchResults: SearchResults?
+    var searchTask: Task<Void, Never>?
+    /// Shows the "new Notebook" prompt (⌘⇧N).
+    var isCreatingNotebook = false
     private var hasUnsavedEdits = false
     private var autosaveTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
@@ -91,6 +113,7 @@ final class AppStore {
             await reloadLists()
             phase = .ready
             _ = try await worker.run { try $0.reconcile() }
+            _ = try? await worker.run { try $0.purgeExpiredTrash() } // Trash items older than 30 days
             await reloadLists()
         } catch {
             errorMessage = "无法打开 Vault：\(error.localizedDescription)"
@@ -98,12 +121,16 @@ final class AppStore {
         }
     }
 
-    private func reloadLists() async {
+    func reloadLists() async {
         guard let worker else { return }
         let scope = sidebarSelection.scope
+        let order = noteOrder
         do {
-            let (notebooks, notes) = try await worker.run { vault in (try vault.notebooks(), try vault.notes(in: scope)) }
+            let (notebooks, notes, trash) = try await worker.run { vault in
+                (try vault.notebooks(), try vault.notes(in: scope, sortedBy: order), try vault.trashItems())
+            }
             self.notebooks = notebooks
+            self.trashItems = trash
             if scope == sidebarSelection.scope { self.notes = notes }
         } catch {
             errorMessage = error.localizedDescription
@@ -122,6 +149,7 @@ final class AppStore {
         switch item {
         case .allNotes: true
         case .notebook(let name): note.notebook == name
+        case .trash: false
         }
     }
 
@@ -167,7 +195,7 @@ final class AppStore {
         }
     }
 
-    private func show(_ note: Note, body: String) {
+    func show(_ note: Note, body: String) {
         openNote = note
         titleDraft = note.title
         self.body = body
@@ -175,7 +203,7 @@ final class AppStore {
         bodyLoadToken += 1
     }
 
-    private func closeNote() {
+    func closeNote() {
         autosaveTask?.cancel()
         openNote = nil
         titleDraft = ""
@@ -257,7 +285,9 @@ final class AppStore {
 
     private func replaceInList(_ note: Note) {
         guard let index = notes.firstIndex(where: { $0.id == note.id }) else { return }
-        notes.remove(at: index)
-        notes.insert(note, at: 0) // just modified → newest
+        notes[index] = note
+        if noteOrder == .modified { // just modified → newest, after the Pinned Notes
+            notes.sort { ($0.isPinned ? 1 : 0, $0.modified) > ($1.isPinned ? 1 : 0, $1.modified) }
+        }
     }
 }

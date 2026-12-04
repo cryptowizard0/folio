@@ -31,6 +31,7 @@ struct FolioApp: App {
                     .keyboardShortcut("n")
                     .disabled(store.phase != .ready)
             }
+            OrganizeCommands(store: store)
         }
 
         Settings {

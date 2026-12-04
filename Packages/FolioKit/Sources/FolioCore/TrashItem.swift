@@ -1,0 +1,39 @@
+import Foundation
+
+/// Something in the Trash: a deleted Note or Notebook (ticket #6 adds Books).
+///
+/// On disk: `.Trash/<id>/<original file or folder name>`, listed in `.Trash/manifest.json`.
+/// The manifest is part of the Vault (it syncs), so its format is versioned and only ever extended.
+public struct TrashItem: Hashable, Sendable, Identifiable, Codable {
+    /// What was deleted. Decides where a restore goes and what gets re-indexed.
+    /// Extending (#6): add `case book`, then handle it in `Vault.restore(_:)`'s two `switch`es.
+    public enum Kind: String, Hashable, Sendable, Codable {
+        case note
+        case notebook
+    }
+
+    /// The item's folder name under `.Trash/` (`20261204-153000 周报`); unique within the Trash.
+    public let id: String
+    public let kind: Kind
+    /// The Vault-relative path it had before deletion (`Notebooks/工作/周报.md`, `Notebooks/工作`).
+    public let originalPath: String
+    public let deletedAt: Date
+
+    /// What the Trash view shows: a Note's Title, a Notebook's name (a Book's file name without extension).
+    public var name: String {
+        let last = (originalPath as NSString).lastPathComponent
+        return kind == .notebook ? last : (last as NSString).deletingPathExtension
+    }
+
+    /// Where the deleted file or folder sits now, relative to the Vault.
+    var trashPath: String {
+        "\(VaultLayout.trash)/\(id)/\((originalPath as NSString).lastPathComponent)"
+    }
+}
+
+/// `.Trash/manifest.json`.
+struct TrashManifest: Codable {
+    static let currentVersion = 1
+    var version = currentVersion
+    var items: [TrashItem] = []
+}

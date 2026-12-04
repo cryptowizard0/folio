@@ -18,7 +18,7 @@ struct IndexedNote: Sendable {
 /// that changes data derived from Note files should `DELETE FROM note` / `DELETE FROM note_fts`
 /// so the next reconcile re-reads every file.
 final class NoteIndex: Sendable {
-    private let db: any DatabaseWriter
+    let db: any DatabaseWriter
 
     init(url: URL) throws {
         do {
@@ -120,7 +120,7 @@ final class NoteIndex: Sendable {
         }
     }
 
-    private static func note(from row: Row) -> Note {
+    static func note(from row: Row) -> Note {
         let path: String = row["path"]
         let notebook: String? = row["notebook"]
         return Note(
