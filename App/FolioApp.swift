@@ -60,6 +60,16 @@ struct FolioApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor var store: AppStore?
 
+    #if SWIFT_PACKAGE
+    /// The SwiftPM dev build is a bare executable, not an `.app` bundle, so macOS neither gives it a Dock icon
+    /// nor brings it to the front. The Xcode-built app doesn't need this.
+    @MainActor
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+    }
+    #endif
+
     @MainActor
     func applicationWillTerminate(_ notification: Notification) {
         store?.saveAllAndWait()
