@@ -21,17 +21,8 @@ enum DevLaunch {
 
     /// Logs `label` with the time since the process started (only when `FOLIO_DEV_VAULT` is set).
     static func mark(_ label: String) {
-        guard vaultPath != nil, let start = processStart else { return }
+        guard vaultPath != nil, let start = ProcessStart.date else { return }
         let ms = Date().timeIntervalSince(start) * 1000
         FileHandle.standardError.write(Data(String(format: "[DevLaunch] %7.1f ms  %@\n", ms, label).utf8))
     }
-
-    private static let processStart: Date? = {
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
-        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else { return nil }
-        let t = info.kp_proc.p_un.__p_starttime
-        return Date(timeIntervalSince1970: Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000)
-    }()
 }

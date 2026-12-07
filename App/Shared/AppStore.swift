@@ -119,7 +119,9 @@ final class AppStore {
         phase = .launching
         closeNote()
         do {
+            Signposts.launchStep("opening Vault")
             let worker = try await VaultWorker.open(at: url)
+            Signposts.launchStep("Vault opened")
             self.worker = worker
             vaultURL = url
             sidebarSelection = .allNotes

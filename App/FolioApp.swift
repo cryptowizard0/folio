@@ -5,10 +5,11 @@ import SwiftUI
 struct FolioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store = AppStore()
-    /// The preview web view, created at launch so it is warm by the time a Note is previewed.
+    /// The preview. Its web view is created the first time a Note is shown in Preview or Split, not at launch.
     @State private var preview = PreviewController()
 
     init() {
+        Signposts.launchStep("FolioApp init")
         Signposts.appDidStart()
     }
 
@@ -19,6 +20,7 @@ struct FolioApp: App {
                 .environment(preview)
                 .task {
                     appDelegate.store = store
+                    Signposts.launchStep("window task: launch()")
                     store.launch()
                 }
                 // Autosave triggers besides the 1 s debounce: app or window losing focus, window closing.

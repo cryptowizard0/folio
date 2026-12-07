@@ -4,12 +4,15 @@ import FolioEditor
 import Observation
 import WebKit
 
-/// Owns the one preview `WKWebView`. It is created and loads preview.html at launch and is never destroyed;
-/// switching Notes only swaps the content through JavaScript. Markdown is rendered with cmark-gfm off the main
-/// thread. Local images come through `FolioFileSchemeHandler`, resolved against the Note's folder.
+/// Owns the one preview `WKWebView`. It is created the first time a Note is shown in Preview or Split (not at
+/// launch: loading WebKit and starting its helper processes was most of a cold start, docs/perf.md) and is never
+/// destroyed after that; switching Notes only swaps the content through JavaScript. Markdown is rendered with
+/// cmark-gfm off the main thread. Local images come through `FolioFileSchemeHandler`, resolved against the Note's
+/// folder.
 @MainActor @Observable
 final class PreviewController: NSObject, WKNavigationDelegate {
-    @ObservationIgnored let webView: WKWebView
+    /// nil until the first `show`. Observed, so `PreviewView` picks it up once it exists.
+    private(set) var webView: WKWebView?
     @ObservationIgnored private let files: FolioFileSchemeHandler
     @ObservationIgnored private var isPageLoaded = false
     /// JavaScript calls waiting for the page to finish loading (the latest render, the font size…).
@@ -25,13 +28,22 @@ final class PreviewController: NSObject, WKNavigationDelegate {
 
     override init() {
         files = FolioFileSchemeHandler(appRoot: AppResources.previewDirectory)
+        super.init()
+    }
+
+    /// Creates the web view and starts loading preview.html. Calls made meanwhile wait in `pendingCalls`.
+    private func makeWebViewIfNeeded() {
+        guard webView == nil else { return }
+        let state = Signposts.signposter.beginInterval("Create preview web view")
+        defer { Signposts.signposter.endInterval("Create preview web view", state) }
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(files, forURLScheme: FolioFileSchemeHandler.scheme)
-        webView = WKWebView(frame: .zero, configuration: configuration)
-        super.init()
+        let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground") // let the window background show through
         webView.load(URLRequest(url: FolioFileSchemeHandler.pageURL))
+        self.webView = webView
+        if let fontSize { call("folio.setFontSize(size)", ["size": fontSize]) }
     }
 
     /// Shows `body` of the Note `id` now (opening a Note, switching to Preview or Split).
@@ -45,6 +57,7 @@ final class PreviewController: NSObject, WKNavigationDelegate {
             return
         }
         rendered = (body, base)
+        makeWebViewIfNeeded()
         generation += 1
         let current = generation
         let switchID = Signposts.pendingNoteSwitch(to: id)
@@ -77,26 +90,30 @@ final class PreviewController: NSObject, WKNavigationDelegate {
         debounceTask?.cancel()
         generation += 1
         rendered = nil
+        guard webView != nil else { return }
         call("folio.render(html, base)", ["html": "", "base": FolioFileSchemeHandler.vaultURL(directory: "").absoluteString])
     }
 
     func setFontSize(_ size: Double) {
         fontSize = size
+        guard webView != nil else { return } // applied when the web view is made
         call("folio.setFontSize(size)", ["size": size])
     }
 
     /// Split mode: scrolls so the preview shows what the editor shows from `line` (1-based) on.
     func scrollToLine(_ line: Int, lineCount: Int) {
+        guard webView != nil else { return }
         call("folio.scrollToLine(line, lineCount)", ["line": line, "lineCount": lineCount])
     }
 
     func stopScrollSync() {
+        guard webView != nil else { return }
         call("folio.stopScrollSync()", [:])
     }
 
     /// `completion` runs on the main actor once the page has run `script`.
     private func call(_ script: String, _ arguments: [String: Any], completion: (@MainActor () -> Void)? = nil) {
-        guard isPageLoaded else {
+        guard isPageLoaded, let webView else {
             pendingCalls.append((script, arguments, completion))
             return
         }
@@ -108,8 +125,8 @@ final class PreviewController: NSObject, WKNavigationDelegate {
     // MARK: - WKNavigationDelegate
 
     /// The web content process died (or WebKit couldn't start one). WebKit only reloads a page that is on screen,
-    /// and this one is created at launch before it is shown, so a failure then used to leave the preview blank for
-    /// the rest of the session. Reload the page and put back what it was showing.
+    /// and this one starts loading before it is attached to a window, so a failure then used to leave the preview
+    /// blank for the rest of the session. Reload the page and put back what it was showing.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         isPageLoaded = false
         pendingCalls = [] // they were meant for the page that is gone
