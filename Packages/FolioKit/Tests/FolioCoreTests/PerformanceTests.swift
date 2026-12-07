@@ -119,11 +119,21 @@ enum LargeVault {
     private static let base = FileManager.default.temporaryDirectory
         .appending(path: "FolioPerf-\(noteCount)-v1", directoryHint: .isDirectory)
 
-    /// The Vault folder (generated on first use).
+    /// The Vault folder (generated on first use). macOS deletes temp files it hasn't seen used for a few days, which
+    /// can leave a Vault with only some of its Notes: the tests then index past the end of the Note list. Such a
+    /// Vault, and its index, are generated again.
     static let root: Result<URL, any Error> = Result {
         let root = base.appending(path: "Vault", directoryHint: .isDirectory)
+        if FileManager.default.fileExists(atPath: root.path), markdownFileCount(in: root) != noteCount {
+            try FileManager.default.removeItem(at: base)
+        }
         if !FileManager.default.fileExists(atPath: root.path) { try generate(into: root) }
         return root
+    }
+
+    private static func markdownFileCount(in root: URL) -> Int {
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
+        return files?.reduce(0) { count, file in count + ((file as? URL)?.pathExtension == "md" ? 1 : 0) } ?? 0
     }
 
     /// The Vault, opened with an index kept next to it (so later runs start from an up-to-date index) and reconciled.
