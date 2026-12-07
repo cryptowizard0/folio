@@ -17,6 +17,8 @@ final class PreviewController: NSObject, WKNavigationDelegate {
     @ObservationIgnored private var rendered: (body: String, base: URL)?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    /// Re-applied when the page has to be reloaded (see `webViewWebContentProcessDidTerminate`).
+    @ObservationIgnored private var fontSize: Double?
 
     /// How long split mode waits after the last keystroke before refreshing.
     static let refreshDelay: Duration = .milliseconds(300)
@@ -79,6 +81,7 @@ final class PreviewController: NSObject, WKNavigationDelegate {
     }
 
     func setFontSize(_ size: Double) {
+        fontSize = size
         call("folio.setFontSize(size)", ["size": size])
     }
 
@@ -103,6 +106,24 @@ final class PreviewController: NSObject, WKNavigationDelegate {
     }
 
     // MARK: - WKNavigationDelegate
+
+    /// The web content process died (or WebKit couldn't start one). WebKit only reloads a page that is on screen,
+    /// and this one is created at launch before it is shown, so a failure then used to leave the preview blank for
+    /// the rest of the session. Reload the page and put back what it was showing.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        isPageLoaded = false
+        pendingCalls = [] // they were meant for the page that is gone
+        webView.load(URLRequest(url: FolioFileSchemeHandler.pageURL))
+        if let fontSize { call("folio.setFontSize(size)", ["size": fontSize]) }
+        guard let (body, base) = rendered else { return }
+        generation += 1
+        let current = generation
+        Task {
+            let html = await Task.detached(priority: .userInitiated) { MarkdownRenderer.html(body) }.value
+            guard current == generation else { return }
+            call("folio.render(html, base)", ["html": html, "base": base.absoluteString]) // runs once the page loads
+        }
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isPageLoaded = true
