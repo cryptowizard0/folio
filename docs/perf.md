@@ -57,7 +57,7 @@ scripts/generate-vault.swift /tmp/folio-perf/Vault            # 默认 10,000 �
 | 从编辑过的 **Note** 切走（保存 + 读下一篇） | ≤ 50ms | 修复前：中位数 11.6ms，p95 26ms，最大 140ms；修复后：中位数 2.8ms，p95 3.3ms | 修复后达标 |
 | 冷启动到可编辑（Release `.app`，已有索引） | ≤ 500ms | Folio 退出后再打开：进程启动后 260–340ms 到 `Ready to edit`。`sudo purge` 清空磁盘缓存后：603 / 941 / 1075ms；同样条件下一个空的 SwiftUI App 要 1540–1752ms，见下面「冷启动」 | 正常的冷启动达标；`purge` 后超出的部分是系统框架和字体从磁盘重新加载，空 App 也一样 |
 | 切换 **Note**（Release `.app`，在列表里点选） | ≤ 50ms | 正文进编辑器：中位数 28ms，p95 35ms，最大 38ms（分栏模式，34 次）。第一次显示预览要启动 WebKit：204–411ms | 达标（第一次打开预览除外） |
-| 空闲内存（Release `.app`，沙盒内） | ≤ 80MB | 启动后、没打开 Note：66–76MB。打开 Note 后：87MB，切换几十篇后稳定在 93–103MB（不是泄漏）。用过预览后 WebKit 的 3 个辅助进程另占约 48MB，见下面「空闲内存」 | 启动后达标；打开 Note 后超标约 20MB，见 #11 |
+| 空闲内存（Release `.app`，沙盒内） | ≤ 80MB | Note 列表换成 `NSTableView` 后（#11）：启动后、没打开 Note：58–62MB；打开 Note 后 76MB，切换 25 篇后 80–81MB。用过预览后 WebKit 的 3 个辅助进程另占约 48MB，见下面「空闲内存」 | 启动后达标；打开 Note 后在 80MB 上下 |
 | 安装包 | ≤ 15MB | Xcode 26.3 打的 Release、universal（arm64 + x86_64）`Folio.app`：9.3MB（每个架构约 5MB，预览资源约 150KB）。没 strip 时是 17.5MB，所以 Release 配置改成每次构建都 strip，符号留在 dSYM 里 | 达标（CI 每次都检查） |
 
 ### Vault 层分项（`FolioPerf`，release）
@@ -97,24 +97,25 @@ Xcode 26.3 打的 Release、universal `Folio.app`，沙盒内，打开 1 万篇�
 - 分栏模式 34 次：正文进编辑器的中位数 28ms，p95 35ms，最大 38ms；预览随后渲染完，中位数约 22ms。编辑模式做的事是分栏模式的一部分，不会更慢。
 - 预览模式：32ms、11ms（只录到 2 次）。
 - 第一次显示预览：204–411ms，其中要创建 web view、启动 WebKit 的辅助进程。
+- Note 列表换成 `NSTableView` 后（#11），编辑模式切换 25 次：中位数 11ms，p95 15ms，最大 28ms。
 
 ### 空闲内存（Release `.app`）
 
-`footprint <pid>`（即 Activity Monitor「内存」一栏），1 万篇的 Vault，每一步后等 5–30 秒：
+`footprint <pid>`（即 Activity Monitor「内存」一栏），1 万篇的 Vault，每一步后等 10–25 秒。#11 把 Note 列表从 SwiftUI `List` 换成了 `NSTableView`（`NoteTable.swift`），下表前两列是同一台 Mac 上交替运行 main 和改后的版本测的：
 
-| 状态 | Folio 进程 |
-|---|---|
-| 启动后、没打开 Note | 66–76MB（多次之间的波动） |
-| 打开第一篇 Note（编辑模式） | 87MB |
-| 连续切换 25 篇 | 93–100MB |
-| 连续切换 50 篇 | 102MB，不再上涨 |
-| 分栏模式切换 35 篇 | 103MB |
+| 状态 | SwiftUI `List` | `NSTableView` |
+|---|---|---|
+| 启动后、没打开 Note（3 次） | 68 / 71 / 71MB | 58 / 59 / 62MB |
+| 打开第一篇 Note（编辑模式） | 87MB | 76MB |
+| 连续切换 25 篇 | 98MB | 80MB、81MB（两次） |
+
+换之前更早测的：连续切换 50 篇 102MB，之后不再上涨；分栏模式切换 35 篇 103MB。换之后只测到切换 25 篇。
 
 用过预览后，WebKit 的 GPU、Networking、WebContent 三个辅助进程另占约 14 + 29 + 5 = 48MB，Activity Monitor 不算进 Folio。
 
 用 `heap`、`vmmap --summary` 和 `MallocStackLogging=lite`（`open --env MallocStackLogging=lite Folio.app`，再 `malloc_history <pid> -allBySize`）分解：
 
-- **启动后的 66–76MB**：约 45MB 是系统和 SwiftUI 的基线（200 篇的 Vault 启动后约 45MB）。1 万篇多出约 21–25MB，其中最大的是 SwiftUI `List` 给全部 1 万行各建的一套记录（`ListOutlineItem`、`_NSOVRowEntry`、view list ID、`AnyHashable<NoteID>` 各约 1 万个），估计 10–15MB；其次是 Note 的标题、摘要、路径等字符串，约 5.7MB。SQLite 只占 0.4MB 堆内存（vmmap 里约 4MB 的「SQLite page cache」区是空的，不算进 footprint）。
+- **启动后的 66–76MB**（换成 `NSTableView` 之前）：约 45MB 是系统和 SwiftUI 的基线（200 篇的 Vault 启动后约 45MB）。1 万篇多出约 21–25MB，其中最大的是 SwiftUI `List` 给全部 1 万行各建的一套记录（`ListOutlineItem`、`_NSOVRowEntry`、view list ID、`AnyHashable<NoteID>` 各约 1 万个），估计 10–15MB；其次是 Note 的标题、摘要、路径等字符串，约 5.7MB。SQLite 只占 0.4MB 堆内存（vmmap 里约 4MB 的「SQLite page cache」区是空的，不算进 footprint）。
 - **打开第一篇 Note 多出的约 20MB**：约 10MB 是堆（TextKit 排版、字体、辅助功能对象），约 8MB 是绘制编辑区用的 IOSurface 和 Metal 资源，其余是加载进来的代码。基本是系统的开销。
 - **之后切换多出的 6–13MB**：各种缓存，几十篇后不再上涨。
 
@@ -123,7 +124,7 @@ Xcode 26.3 打的 Release、universal `Folio.app`，沙盒内，打开 1 万篇�
 - 摘要按显示宽度截断（中文从 120 字减到 60 字，加一个迁移截短已存的摘要）：摘要平均从 117 字降到 70 字，但实测只省约 1.3MB，为此长期保留一个迁移不划算。
 - 调小 SQLite 缓存：SQLite 本来只占 0.4MB，省不了什么。
 
-剩下唯一明显的办法是把 Note 列表换成只为可见行建视图的 `NSTableView`，预计省 10–15MB，单独开了 #11。即使做了，打开 Note 后也在 80MB 上下。
+剩下唯一明显的办法是把 Note 列表换成只为可见行建视图的 `NSTableView`（#11）。换了以后，启动后省约 10MB，切换 25 篇后省约 18MB（上表）：`List` 给 1 万行各建的记录没有了，表格只为屏幕上的二十来行建 cell，并且复用。每个 cell 里仍是 SwiftUI 的 `NoteRow`，样式不变。
 
 ## 修掉的问题
 
@@ -140,8 +141,7 @@ Xcode 26.3 打的 Release、universal `Folio.app`，沙盒内，打开 1 万篇�
 - **首次打开大 Vault 时，列表要等全部建完索引才出现**（1 万篇约 15 秒）。剩下的耗时大约 40% 是每个文件的 `NSFileCoordinator` 读取，30% 是每篇单独提交 SQLite 事务（FTS5 flush + WAL）。批量提交可以再省大约三分之一。
 - **按标题排序**的 All notes 列表每次重新加载约 150ms（拼音比较 1 万次），在 worker 上执行，但每次改动后 `reloadLists` 都会再算一遍。可以缓存排序键。
 - **WebKit 辅助进程**：预览 `WKWebView` 会带出 GPU、Networking、WebContent 三个进程，用过预览后共约 48MB（dev App 刚启动、预览还没内容时约 22MB）。现在要第一次打开预览才创建，但创建后就一直留着。Activity Monitor 默认不把它们算进 Folio。
-- **打开 Note 后空闲内存超过 80MB**：见上面「空闲内存」和 #11。
-- 1 万篇时偶尔出现系统警告 `Application performed a reentrant operation in its NSTableView delegate`（SwiftUI `List` 在对账后更新 1 万行时出现），暂时没有观察到可见的问题。
+- **打开 Note 后空闲内存在 80MB 上下**：切换 25 篇后 80–81MB，再多切换还会因为各种缓存涨几 MB。剩下的主要是系统和 SwiftUI 的基线、编辑器的排版和绘制，见上面「空闲内存」。
 - CI 的 runner 比 M2 慢约 3 倍：修复前「全文搜索」在本机 41ms，在 CI 上 137ms，超过了 100ms。修复后本机最慢的查询约 23ms（1–2 个字的 `LIKE`），按 3 倍估算 CI 上约 70–80ms，余量不大；如果 CI 上再超时，先看 runner 是否偏慢，再考虑优化 `LIKE` 回退（目前要扫一遍所有正文）。
 
 ## Signpost
