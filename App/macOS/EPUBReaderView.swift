@@ -395,6 +395,11 @@ private struct EPUBWebViewRepresentable: NSViewRepresentable {
             controller.didFailToLoad()
         }
 
+        /// The web content process died: reload the chapter instead of leaving a blank page.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            webView.reload()
+        }
+
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
             controller.didFailToLoad()
         }

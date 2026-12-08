@@ -70,7 +70,9 @@ struct PerformanceTests {
     /// First launch on a Mac with no index yet (or after the index was thrown away): the lists fill in once
     /// the background reconcile has read every Note. No spec target; this guards against indexing going
     /// quadratic in the number of Notes (each Note's index write must not scan every other Note).
-    @Test("没有索引时，1 万篇 Note 的 Vault 在 40 秒内建好索引")
+    /// The limit is loose because CI runners are about 3× slower than a Mac (16.5 s here, 43–60 s on CI); the
+    /// quadratic version took 43.7 s here, about 130 s on CI, so 90 s still catches it.
+    @Test("没有索引时，1 万篇 Note 的 Vault 在 90 秒内建好索引")
     func indexingTenThousandNotesFromScratch() throws {
         let indexURL = FileManager.default.temporaryDirectory.appending(path: "FolioPerf-\(UUID().uuidString)/index.sqlite")
         defer { try? FileManager.default.removeItem(at: indexURL.deletingLastPathComponent()) }
@@ -81,7 +83,7 @@ struct PerformanceTests {
 
         #expect(changes.count == LargeVault.noteCount)
         #expect(try vault.notes(in: .allNotes).count == LargeVault.noteCount)
-        #expect(time <= .seconds(40), "indexing took \(time)")
+        #expect(time <= .seconds(90), "indexing took \(time)")
     }
 }
 
@@ -119,11 +121,21 @@ enum LargeVault {
     private static let base = FileManager.default.temporaryDirectory
         .appending(path: "FolioPerf-\(noteCount)-v1", directoryHint: .isDirectory)
 
-    /// The Vault folder (generated on first use).
+    /// The Vault folder (generated on first use). macOS deletes temp files it hasn't seen used for a few days, which
+    /// can leave a Vault with only some of its Notes: the tests then index past the end of the Note list. Such a
+    /// Vault, and its index, are generated again.
     static let root: Result<URL, any Error> = Result {
         let root = base.appending(path: "Vault", directoryHint: .isDirectory)
+        if FileManager.default.fileExists(atPath: root.path), markdownFileCount(in: root) != noteCount {
+            try FileManager.default.removeItem(at: base)
+        }
         if !FileManager.default.fileExists(atPath: root.path) { try generate(into: root) }
         return root
+    }
+
+    private static func markdownFileCount(in root: URL) -> Int {
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
+        return files?.reduce(0) { count, file in count + ((file as? URL)?.pathExtension == "md" ? 1 : 0) } ?? 0
     }
 
     /// The Vault, opened with an index kept next to it (so later runs start from an up-to-date index) and reconciled.

@@ -79,6 +79,11 @@ final class NoteIndex: Sendable {
             // The tags column was never filled: re-read every Note on the next reconcile.
             try db.execute(sql: "DELETE FROM note; DELETE FROM note_fts")
         }
+        migrator.registerMigration("v6-note-fts-rowid-index") { db in
+            // Search joins its matches back to `note` through fts_rowid. Joining on path read every match's
+            // path out of note_fts first: half of a search that matches all 10,000 Notes (docs/perf.md).
+            try db.execute(sql: "CREATE INDEX note_fts_rowid ON note(fts_rowid)")
+        }
         return migrator
     }
 

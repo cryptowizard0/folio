@@ -119,7 +119,9 @@ final class AppStore {
         phase = .launching
         closeNote()
         do {
+            Signposts.launchStep("opening Vault")
             let worker = try await VaultWorker.open(at: url)
+            Signposts.launchStep("Vault opened")
             self.worker = worker
             vaultURL = url
             sidebarSelection = .allNotes
@@ -127,6 +129,7 @@ final class AppStore {
             await reloadLists()
             phase = .ready
             DevLaunch.mark("Vault open, lists shown")
+            Signposts.readyToEdit()
             startWatching(url)
             _ = try? await worker.run { try $0.purgeExpiredTrash() } // Trash items older than 30 days
             await catchUpWithDisk()
@@ -216,6 +219,7 @@ final class AppStore {
             return
         }
         loadTask?.cancel()
+        Signposts.noteSwitchBegan(to: id)
         // Submitted after the flush above, so it reads what was just saved.
         loadTask = Task {
             do {
@@ -223,9 +227,13 @@ final class AppStore {
                 let body = try await loadBody(of: note, from: worker)
                 guard !Task.isCancelled else { return }
                 viewMode = ViewMode.lastChosen // existing Notes open in the mode last chosen on this Mac
-                guard let body else { return }
+                guard let body else {
+                    Signposts.noteSwitchAbandoned()
+                    return
+                }
                 show(note, body: body)
             } catch {
+                Signposts.noteSwitchAbandoned()
                 report(error, "无法打开笔记")
             }
         }

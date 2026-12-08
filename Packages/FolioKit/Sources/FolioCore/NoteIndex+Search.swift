@@ -21,7 +21,7 @@ extension NoteIndex {
         return try db.read { db in
             try Row.fetchAll(db, sql: """
                 SELECT note.*, snippet(note_fts, 2, ?, ?, '…', 24) AS excerpt
-                FROM note_fts JOIN note ON note.path = note_fts.path
+                FROM note_fts JOIN note ON note.fts_rowid = note_fts.rowid
                 WHERE note_fts MATCH ?
                 ORDER BY bm25(note_fts, 0.0, 10.0, 1.0), note.modified DESC  -- a Title hit outranks body hits
                 LIMIT ?
@@ -41,7 +41,7 @@ extension NoteIndex {
         return try db.read { db in
             try Row.fetchAll(db, sql: """
                 SELECT note.*, note_fts.body AS body, note_fts.title LIKE ?1 ESCAPE '\\' AS title_hit
-                FROM note_fts JOIN note ON note.path = note_fts.path
+                FROM note_fts JOIN note ON note.fts_rowid = note_fts.rowid
                 WHERE note_fts.title LIKE ?1 ESCAPE '\\' OR note_fts.body LIKE ?1 ESCAPE '\\'
                 ORDER BY title_hit DESC, note.modified DESC
                 LIMIT ?2

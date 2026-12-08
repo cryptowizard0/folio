@@ -1,6 +1,6 @@
 # 性能验收（1 万篇 Note）
 
-Ticket #8，对照 spec #1 的性能指标。本机没有 Xcode，Instruments 和 Xcode 打出来的 `.app` 都用不了，所以这里只测了 **Vault** 接口层和 SwiftPM 的 dev 构建（`FolioDevApp`）。必须用 Instruments 或正式 `.app` 才能测的项目列在最后。
+Ticket #8，对照 spec #1 的性能指标。先测的是 **Vault** 接口层和 SwiftPM 的 dev 构建（`FolioDevApp`）；装上 Xcode 26.3 后，安装包和冷启动又在 Xcode 打的 Release `.app`（沙盒内）上测了。还没测的项目列在最后。
 
 测量环境：Apple M2、16 GB 内存、macOS 15.6.1、Swift 6.1.2（Command Line Tools）、release 构建（`-c release`），系统自带 SQLite 3.43。
 
@@ -26,7 +26,7 @@ scripts/generate-vault.swift /tmp/folio-perf/Vault            # 默认 10,000 �
    FOLIO_PERF=1 LIBRARY_PATH="$(xcrun --show-sdk-path)/usr/lib" swift test --filter Performance
    ```
 
-   测试内容：搜索（9 个查询，每个取 5 次的中位数，要求 ≤ 100ms）、从编辑过的 **Note** 切换到另一篇（保存 + 读取，9 次的中位数，要求 ≤ 50ms）、启动或切回 App 时检查外部改动期间切换 **Note**（p95 ≤ 50ms，之后排进 worker 的对账 ≤ 50ms），以及没有索引时给 1 万篇建索引（≤ 40 秒；spec 没有给这一项定指标，这条测试用来防止建索引的耗时随 Note 数平方增长）。第一次运行要生成 Vault 并建索引，debug 构建下约 40 秒；之后约 3 秒。
+   测试内容：搜索（9 个查询，每个取 5 次的中位数，要求 ≤ 100ms）、从编辑过的 **Note** 切换到另一篇（保存 + 读取，9 次的中位数，要求 ≤ 50ms）、启动或切回 App 时检查外部改动期间切换 **Note**（p95 ≤ 50ms，之后排进 worker 的对账 ≤ 50ms），以及没有索引时给 1 万篇建索引（≤ 90 秒；spec 没有给这一项定指标，这条测试用来防止建索引的耗时随 Note 数平方增长。本机约 16.5 秒，CI 的机器慢约 3 倍，要 43–60 秒；平方增长的旧实现本机 43.7 秒，CI 上约 130 秒，仍会被拦住）。第一次运行要生成 Vault 并建索引，debug 构建下约 40 秒；之后约 3 秒。
 
 2. **计时工具**：`Tools/FolioPerf`（只在根目录的 dev `Package.swift` 里），按 App 启动的顺序调用 Vault 接口并计时，最后打印进程内存。每次测量都开一个新进程：
 
@@ -51,13 +51,14 @@ scripts/generate-vault.swift /tmp/folio-perf/Vault            # 默认 10,000 �
 
 | 指标 | 目标 | 测得（1 万篇） | 结论 |
 |---|---|---|---|
-| 搜索（Vault 层） | ≤ 100ms | 中位数 0.1–43ms，最慢的是「全文搜索」（命中全部 1 万篇）43ms；1–2 个字走 `LIKE` 的 19–25ms | 达标 |
+| 搜索（Vault 层） | ≤ 100ms | 中位数 0.2–23ms。命中全部 1 万篇的「全文搜索」从 41ms 降到 19ms（见下面「修掉的问题」第 4 条）；1–2 个字走 `LIKE` 的 17–23ms | 达标 |
 | 切换 **Note**（Vault 层：下载状态 + 读正文） | ≤ 50ms | 中位数 0.8ms，p95 1.0ms | 达标 |
 | 启动或切回 App 时检查外部改动期间切换 **Note** | ≤ 50ms | 修复前：要排在约 1.2 秒的全量对账后面；修复后：中位数 0.8ms，p95 1.0ms，最大 2.1ms | 修复后达标 |
 | 从编辑过的 **Note** 切走（保存 + 读下一篇） | ≤ 50ms | 修复前：中位数 11.6ms，p95 26ms，最大 140ms；修复后：中位数 2.8ms，p95 3.3ms | 修复后达标 |
-| 冷启动到显示列表（dev App，已有索引） | 到可编辑 ≤ 500ms | 进程启动后 300–360ms 列表就绪（小 Vault 214ms） | 大概率达标，需用 Instruments 复核「可编辑」 |
-| 空闲内存（dev App，启动并核对完、未打开 Note） | ≤ 80MB | App 进程 66–70MB（小 Vault 45MB）；另有 WebKit 的 3 个辅助进程约 22MB | App 进程达标，算上 WebKit 辅助进程约 88MB，见下 |
-| 安装包 | ≤ 15MB | dev 构建的可执行文件只含 arm64：8.2MB，strip 后 4.9MB；预览资源约 140KB（其中 highlight.js 126KB，两套主题各 1.3KB） | 估计达标（universal 约翻倍），需用正式 `.app` 复核 |
+| 冷启动到可编辑（Release `.app`，已有索引） | ≤ 500ms | Folio 退出后再打开：进程启动后 260–340ms 到 `Ready to edit`。`sudo purge` 清空磁盘缓存后：603 / 941 / 1075ms；同样条件下一个空的 SwiftUI App 要 1540–1752ms，见下面「冷启动」 | 正常的冷启动达标；`purge` 后超出的部分是系统框架和字体从磁盘重新加载，空 App 也一样 |
+| 切换 **Note**（Release `.app`，在列表里点选） | ≤ 50ms | 正文进编辑器：中位数 28ms，p95 35ms，最大 38ms（分栏模式，34 次）。第一次显示预览要启动 WebKit：204–411ms | 达标（第一次打开预览除外） |
+| 空闲内存（Release `.app`，沙盒内） | ≤ 80MB | 启动后、没打开 Note：66–76MB。打开 Note 后：87MB，切换几十篇后稳定在 93–103MB（不是泄漏）。用过预览后 WebKit 的 3 个辅助进程另占约 48MB，见下面「空闲内存」 | 启动后达标；打开 Note 后超标约 20MB，见 #11 |
+| 安装包 | ≤ 15MB | Xcode 26.3 打的 Release、universal（arm64 + x86_64）`Folio.app`：9.3MB（每个架构约 5MB，预览资源约 150KB）。没 strip 时是 17.5MB，所以 Release 配置改成每次构建都 strip，符号留在 dSYM 里 | 达标（CI 每次都检查） |
 
 ### Vault 层分项（`FolioPerf`，release）
 
@@ -76,6 +77,54 @@ scripts/generate-vault.swift /tmp/folio-perf/Vault            # 默认 10,000 �
 
 dev App 首次打开（没有索引）：880ms 时列表出现，但还是空的，16.5 秒后后台对账完成、列表填满，之后空闲内存 68MB。
 
+### 冷启动（Release `.app`）
+
+Xcode 26.3 打的 Release、universal `Folio.app`，沙盒内，打开 1 万篇的 Vault（已有索引）。用 `scripts/measure-launch.sh` 测：它打开 App，读出 `Launch step` 和 `Ready to edit` 这两个 signpost 事件，时间从内核启动进程算起（`kinfo_proc.p_starttime`）。Instruments App Launch 模板的「Process Creation」阶段把挂接工具的时间也算了进去，比实际长，所以不用它的数字。
+
+- **一般的冷启动**（Folio 退出后再打开，系统框架还在内存里）：260–340ms 到 `Ready to edit`，达标。
+- **`sudo purge` 之后**：一开始是 975–1140ms。分解下来，约一半是创建预览的 `WKWebView`：加载 WebKit、启动 3 个辅助进程。所以预览的 web view 改成第一次在预览或分栏模式里显示 Note 时才创建（`PreviewController.makeWebViewIfNeeded`，有 `Create preview web view` signpost），不再在启动时创建。这和 spec 里「启动时就创建预览 WebView」的决定不同：代价是第一次打开预览要多等 WebKit 启动的时间。改完后：603 / 941 / 1075ms（波动大）。
+  - 进程启动 → `FolioApp` 初始化：98–155ms
+  - 建窗口 → 第一个 `.task`：440–770ms
+  - 打开 Vault + 读出列表：约 150ms
+
+  又测了一轮：755 / 996 / 1041ms。
+- **对照**：一个空的 SwiftUI App（一个 `NavigationSplitView`、几行中文、几个 SF Symbols，`/tmp` 里临时写的，没有提交），同样每次先 `purge`，和 Folio 交替测了两次三轮：1540 / 1752 / 1630ms 和 1687 / 1710 / 1702ms 才显示出窗口，比 Folio 还慢。（它是直接运行的单个可执行文件，不是 `.app`，条件不完全一样。）所以 `purge` 之后建窗口那一段，主要是 SwiftUI、AppKit、中文字体、SF Symbols 从磁盘重新加载，任何 SwiftUI App 都要付；Folio 自己的代码在冷启动里只占约 150ms。
+
+### 切换 Note（Release `.app`）
+
+用 `/usr/bin/log stream --signpost --style compact --predicate 'subsystem == "io.github.cryptowizard0.folio"'` 录下 `Switch Note` 和 `Preview render`，在 1 万篇的 Vault 里连续点选 Note：
+
+- 分栏模式 34 次：正文进编辑器的中位数 28ms，p95 35ms，最大 38ms；预览随后渲染完，中位数约 22ms。编辑模式做的事是分栏模式的一部分，不会更慢。
+- 预览模式：32ms、11ms（只录到 2 次）。
+- 第一次显示预览：204–411ms，其中要创建 web view、启动 WebKit 的辅助进程。
+
+### 空闲内存（Release `.app`）
+
+`footprint <pid>`（即 Activity Monitor「内存」一栏），1 万篇的 Vault，每一步后等 5–30 秒：
+
+| 状态 | Folio 进程 |
+|---|---|
+| 启动后、没打开 Note | 66–76MB（多次之间的波动） |
+| 打开第一篇 Note（编辑模式） | 87MB |
+| 连续切换 25 篇 | 93–100MB |
+| 连续切换 50 篇 | 102MB，不再上涨 |
+| 分栏模式切换 35 篇 | 103MB |
+
+用过预览后，WebKit 的 GPU、Networking、WebContent 三个辅助进程另占约 14 + 29 + 5 = 48MB，Activity Monitor 不算进 Folio。
+
+用 `heap`、`vmmap --summary` 和 `MallocStackLogging=lite`（`open --env MallocStackLogging=lite Folio.app`，再 `malloc_history <pid> -allBySize`）分解：
+
+- **启动后的 66–76MB**：约 45MB 是系统和 SwiftUI 的基线（200 篇的 Vault 启动后约 45MB）。1 万篇多出约 21–25MB，其中最大的是 SwiftUI `List` 给全部 1 万行各建的一套记录（`ListOutlineItem`、`_NSOVRowEntry`、view list ID、`AnyHashable<NoteID>` 各约 1 万个），估计 10–15MB；其次是 Note 的标题、摘要、路径等字符串，约 5.7MB。SQLite 只占 0.4MB 堆内存（vmmap 里约 4MB 的「SQLite page cache」区是空的，不算进 footprint）。
+- **打开第一篇 Note 多出的约 20MB**：约 10MB 是堆（TextKit 排版、字体、辅助功能对象），约 8MB 是绘制编辑区用的 IOSurface 和 Metal 资源，其余是加载进来的代码。基本是系统的开销。
+- **之后切换多出的 6–13MB**：各种缓存，几十篇后不再上涨。
+
+试过两个小改动，都没留下：
+
+- 摘要按显示宽度截断（中文从 120 字减到 60 字，加一个迁移截短已存的摘要）：摘要平均从 117 字降到 70 字，但实测只省约 1.3MB，为此长期保留一个迁移不划算。
+- 调小 SQLite 缓存：SQLite 本来只占 0.4MB，省不了什么。
+
+剩下唯一明显的办法是把 Note 列表换成只为可见行建视图的 `NSTableView`，预计省 10–15MB，单独开了 #11。即使做了，打开 Note 后也在 80MB 上下。
+
 ## 修掉的问题
 
 1. **建索引的耗时随 Note 数平方增长，每次保存都要扫一遍全部 Note**（`NoteIndex`）。`note_fts.path` 是 `UNINDEXED` 列，`DELETE FROM note_fts WHERE path = ?` 每次都扫描整个全文表。所以每次保存或重新索引一篇 **Note**，耗时都和 Vault 里的 Note 总数成正比。新迁移 `v3-ticket8-note-fts-rowid` 给 `note` 表加了 `fts_rowid`，按 rowid 删除全文行。迁移时会把旧索引里的对应关系补上，不用重建。效果：1 万篇建索引从 43.7 秒降到 14–15 秒（debug 下从 48 秒降到 19 秒）；保存从 O(n) 变成 O(1)，「从编辑过的 Note 切走」的 p95 从 26ms 降到 3.3ms。
@@ -83,20 +132,30 @@ dev App 首次打开（没有索引）：880ms 时列表出现，但还是空的
 
 3. **启动和每次切回 App 时的全量对账占住 Vault worker 约 1.2 秒**（代码审查后修复）。worker 是串行队列，这段时间里点选 **Note**、保存、搜索都要排队，切换 **Note** 会超过 50ms。现在分两步：`Vault.checkForChanges()` 只读不写、不拿 mutation 锁，在串行队列之外（`VaultWorker.runAlongside`）查一遍每个文件的修改时间和 iCloud 状态，找出和索引不一致的路径；然后只把这些路径交给串行队列上的 `reconcile(.paths)`。没有改动时 worker 只被占用 0.2ms；检查进行中切换 **Note** 的 p95 是 1.0ms（`FolioPerf` 和新的基准测试都测这一项）。为了让一次报告几千个路径（新 Mac 首次启动）也不变慢，`.paths` 范围的对账改成了和路径数成线性关系：1 万个路径 13.8 秒，和 `.everything` 一样。检查本身仍要 1.2 秒，约一半花在每个文件的 iCloud 资源属性查询上，只是不再挡住别的操作。
 
+4. **命中很多 Note 的搜索慢**（`NoteIndex+Search.swift`）。搜索把每个命中按 `note.path = note_fts.path` 连回 `note` 表；`note_fts.path` 是 FTS5 的 UNINDEXED 列，每个命中都要先从 FTS 的内容表里读出 path。「全文搜索」命中全部 1 万篇时，这一步占了一半时间，在 CI 的 runner 上要 137ms，超过 100ms。现在改用 `note.fts_rowid = note_fts.rowid` 连接，加上迁移 `v6-note-fts-rowid-index` 建的索引：本机 41ms → 19ms，「Swift」35ms → 21ms，「trigram」34ms → 21ms。
+
 ## 已知风险（未修）
 
 - 升级到带 `v5-review-note-tags` 迁移的版本后，第一次启动会清空并重建 Note 索引（为了把 front matter 的 `tags` 读进来），1 万篇约 14 秒，这段时间列表是空的。之后的启动不受影响。
 - **首次打开大 Vault 时，列表要等全部建完索引才出现**（1 万篇约 15 秒）。剩下的耗时大约 40% 是每个文件的 `NSFileCoordinator` 读取，30% 是每篇单独提交 SQLite 事务（FTS5 flush + WAL）。批量提交可以再省大约三分之一。
 - **按标题排序**的 All notes 列表每次重新加载约 150ms（拼音比较 1 万次），在 worker 上执行，但每次改动后 `reloadLists` 都会再算一遍。可以缓存排序键。
-- **WebKit 辅助进程**：启动时就创建好的预览 `WKWebView` 会带出 GPU、Networking、WebContent 三个进程，空闲时共约 22MB。Activity Monitor 默认不把它们算进 Folio，但如果「空闲内存 ≤ 80MB」要算上它们，就会超标约 8MB。
+- **WebKit 辅助进程**：预览 `WKWebView` 会带出 GPU、Networking、WebContent 三个进程，用过预览后共约 48MB（dev App 刚启动、预览还没内容时约 22MB）。现在要第一次打开预览才创建，但创建后就一直留着。Activity Monitor 默认不把它们算进 Folio。
+- **打开 Note 后空闲内存超过 80MB**：见上面「空闲内存」和 #11。
 - 1 万篇时偶尔出现系统警告 `Application performed a reentrant operation in its NSTableView delegate`（SwiftUI `List` 在对账后更新 1 万行时出现），暂时没有观察到可见的问题。
-- CI 的 runner 可能比 M2 慢。搜索最慢的查询在本机约 43ms，还有一倍余量；如果 CI 上抖动，先看 runner 是否偏慢。
+- CI 的 runner 比 M2 慢约 3 倍：修复前「全文搜索」在本机 41ms，在 CI 上 137ms，超过了 100ms。修复后本机最慢的查询约 23ms（1–2 个字的 `LIKE`），按 3 倍估算 CI 上约 70–80ms，余量不大；如果 CI 上再超时，先看 runner 是否偏慢，再考虑优化 `LIKE` 回退（目前要扫一遍所有正文）。
 
-## 还需要 Instruments 或 Xcode 构建的 `.app` 才能测的
+## Signpost
 
-这些要在装有 Xcode 的机器上，用 XcodeGen 生成工程、打出 Release 的 `.app` 后测：
+App 里埋了 Points of Interest signpost（`App/Shared/Signposts.swift`，subsystem `io.github.cryptowizard0.folio`），在 Instruments 的 App Launch 和 Time Profiler 模板的「Points of Interest」轨道里可以直接读出时长：
 
-- **冷启动到可编辑 ≤ 500ms**：用 Instruments 的 App Launch 模板，从进程启动量到第一帧，再量到编辑器可以输入。上面的 300–360ms 只量到列表数据就绪，没有包括第一帧渲染，也不是真正的冷启动：没有清空磁盘缓存，本机没有 `sudo purge`。
-- **UI 中切换 Note ≤ 50ms**：从点选列表到正文显示在 `NSTextView` 里（含高亮），以及分栏模式下的预览刷新。用 Time Profiler 或 os_signpost 测。
-- **空闲内存 ≤ 80MB**：沙盒内正式 `.app` 的空闲内存，打开一篇 **Note**（含预览）后再测一次。要说明是否算上 WebKit 辅助进程。
-- **安装包 ≤ 15MB**：Release、universal（arm64 + x86_64）的 `Folio.app` 大小（`du -sh`）。highlight.js 已经打包进来（126KB）。
+| Signpost | 类型 | 起点 → 终点 |
+|---|---|---|
+| `Launch to editable` | 区间 | `FolioApp` 创建 → Vault 打开、列表显示出来，可以点选 Note 或按 ⌘N。另有一个 `Ready to edit` 事件标在终点，备注是从进程启动算起的毫秒数 |
+| `Launch step` | 事件 | 启动过程中的几个点（`FolioApp init`、`window task: launch()`、`opening Vault`、`Vault opened`），备注是从进程启动算起的毫秒数，用来分解冷启动 |
+| `Create preview web view` | 区间 | 第一次显示预览时创建 `WKWebView` |
+| `Switch Note` | 区间 | 在列表里点选 Note → 这篇 Note 的正文进入编辑器（编辑 / 分栏模式），或在预览里渲染完成（预览模式）。备注写着是哪一个。只有被点选的那篇显示出来才算结束：上一篇的重新加载、迟到的预览渲染都不会提前结束它；被下一次点选打断的标为 `superseded` |
+| `Preview render` | 区间 | 每次预览刷新：Markdown → HTML → 页面更新完成 |
+
+没在录制时 signpost 几乎没有开销。不用 Instruments 也能看：`/usr/bin/log stream --signpost --predicate 'subsystem == "io.github.cryptowizard0.folio"'`（注意 zsh 自带一个 `log` 命令，要写全路径）。在 dev 构建、200 篇的测试 Vault 上：`Launch to editable` 92ms，进程启动到列表就绪 249ms。
+
+安装包：CI 每次都会打 Release、universal 的 `Folio.app`，量大小写进 job summary，超过 15MB（按 15,000,000 字节算）就让 CI 失败。
