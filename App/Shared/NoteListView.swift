@@ -5,17 +5,9 @@ struct NoteListView: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        List(selection: Binding<NoteID?>(
-            get: { store.openNote?.id },
-            set: { store.select($0) }
-        )) {
-            ForEach(store.notes) { note in
-                NoteRow(note: note, showsNotebook: store.sidebarSelection == .allNotes)
-                    .tag(note.id)
-                    .draggable(note.id.path)
-                    .contextMenu { NoteContextMenu(note: note) }
-            }
-        }
+        NoteTable(
+            store: store, notes: store.notes, list: store.sidebarSelection,
+            showsNotebook: store.sidebarSelection == .allNotes, openNoteID: store.openNote?.id)
         .overlay {
             if store.notes.isEmpty {
                 ContentUnavailableView("没有笔记", systemImage: "note.text", description: Text("按 ⌘N 新建一篇"))
