@@ -26,7 +26,7 @@ scripts/generate-vault.swift /tmp/folio-perf/Vault            # 默认 10,000 �
    FOLIO_PERF=1 LIBRARY_PATH="$(xcrun --show-sdk-path)/usr/lib" swift test --filter Performance
    ```
 
-   测试内容：搜索（9 个查询，每个取 5 次的中位数，要求 ≤ 100ms）、从编辑过的 **Note** 切换到另一篇（保存 + 读取，9 次的中位数，要求 ≤ 50ms）、启动或切回 App 时检查外部改动期间切换 **Note**（p95 ≤ 50ms，之后排进 worker 的对账 ≤ 50ms），以及没有索引时给 1 万篇建索引（≤ 40 秒；spec 没有给这一项定指标，这条测试用来防止建索引的耗时随 Note 数平方增长）。第一次运行要生成 Vault 并建索引，debug 构建下约 40 秒；之后约 3 秒。
+   测试内容：搜索（9 个查询，每个取 5 次的中位数，要求 ≤ 100ms）、从编辑过的 **Note** 切换到另一篇（保存 + 读取，9 次的中位数，要求 ≤ 50ms）、启动或切回 App 时检查外部改动期间切换 **Note**（p95 ≤ 50ms，之后排进 worker 的对账 ≤ 50ms），以及没有索引时给 1 万篇建索引（≤ 90 秒；spec 没有给这一项定指标，这条测试用来防止建索引的耗时随 Note 数平方增长。本机约 16.5 秒，CI 的机器慢约 3 倍，要 43–60 秒；平方增长的旧实现本机 43.7 秒，CI 上约 130 秒，仍会被拦住）。第一次运行要生成 Vault 并建索引，debug 构建下约 40 秒；之后约 3 秒。
 
 2. **计时工具**：`Tools/FolioPerf`（只在根目录的 dev `Package.swift` 里），按 App 启动的顺序调用 Vault 接口并计时，最后打印进程内存。每次测量都开一个新进程：
 

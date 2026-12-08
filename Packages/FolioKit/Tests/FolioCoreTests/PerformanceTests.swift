@@ -70,7 +70,9 @@ struct PerformanceTests {
     /// First launch on a Mac with no index yet (or after the index was thrown away): the lists fill in once
     /// the background reconcile has read every Note. No spec target; this guards against indexing going
     /// quadratic in the number of Notes (each Note's index write must not scan every other Note).
-    @Test("没有索引时，1 万篇 Note 的 Vault 在 40 秒内建好索引")
+    /// The limit is loose because CI runners are about 3× slower than a Mac (16.5 s here, 43–60 s on CI); the
+    /// quadratic version took 43.7 s here, about 130 s on CI, so 90 s still catches it.
+    @Test("没有索引时，1 万篇 Note 的 Vault 在 90 秒内建好索引")
     func indexingTenThousandNotesFromScratch() throws {
         let indexURL = FileManager.default.temporaryDirectory.appending(path: "FolioPerf-\(UUID().uuidString)/index.sqlite")
         defer { try? FileManager.default.removeItem(at: indexURL.deletingLastPathComponent()) }
@@ -81,7 +83,7 @@ struct PerformanceTests {
 
         #expect(changes.count == LargeVault.noteCount)
         #expect(try vault.notes(in: .allNotes).count == LargeVault.noteCount)
-        #expect(time <= .seconds(40), "indexing took \(time)")
+        #expect(time <= .seconds(90), "indexing took \(time)")
     }
 }
 
