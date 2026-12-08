@@ -64,6 +64,9 @@ struct NoteTable: NSViewRepresentable {
         /// The open Note as of the last update: the table's selection is moved only when this changes, so a row the
         /// user just picked isn't snapped back while its Note loads.
         private var openNoteID: NoteID?
+        /// Set when the open Note changes, until its row is selected: a moved Note is shown under its new path
+        /// before the refreshed list (with that path) arrives.
+        private var isSeekingOpenNote = false
         /// Set while the table is changed from here, so its selection callbacks don't reach the store.
         private var isUpdating = false
         private var isReloadScheduled = false
@@ -88,15 +91,19 @@ struct NoteTable: NSViewRepresentable {
                 apply(NoteListChange(from: oldNotes, to: newNotes), to: table, oldNotes: oldNotes)
             }
 
-            let openChanged = newOpenNoteID != openNoteID
-            openNoteID = newOpenNoteID
-            let target = openChanged ? newOpenNoteID : selected
+            if newOpenNoteID != openNoteID {
+                openNoteID = newOpenNoteID
+                isSeekingOpenNote = true
+            }
+            let target = isSeekingOpenNote ? openNoteID : selected
             let row = target.flatMap { id in notes.firstIndex { $0.id == id } }
             if let row {
                 if table.selectedRow != row { table.selectRowIndexes([row], byExtendingSelection: false) }
-                if openChanged { table.scrollRowToVisible(row) }
-            } else if table.selectedRow >= 0 {
-                table.deselectAll(nil)
+                if isSeekingOpenNote { table.scrollRowToVisible(row) }
+                isSeekingOpenNote = false
+            } else {
+                if table.selectedRow >= 0 { table.deselectAll(nil) }
+                if openNoteID == nil { isSeekingOpenNote = false }
             }
         }
 
@@ -166,6 +173,7 @@ struct NoteTable: NSViewRepresentable {
 
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !isUpdating, let table else { return }
+            isSeekingOpenNote = false // the user's pick wins over an open Note whose row hasn't arrived yet
             let row = table.selectedRow
             store.select(row >= 0 && row < notes.count ? notes[row].id : nil)
         }
