@@ -4,10 +4,13 @@ import ArgumentParser
 struct BookCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "book",
-        abstract: "List Books and their Reading positions.",
+        abstract: "List, import and manage Books on the Bookshelf.",
         subcommands: [
             BookList.self,
             BookInfo.self,
+            BookImportCommand.self,
+            BookFinish.self,
+            BookDelete.self,
         ]
     )
 }
