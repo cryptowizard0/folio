@@ -7,7 +7,7 @@ struct NoteCommand: ParsableCommand {
         abstract: "List, read and edit Notes.",
         subcommands: [
             NoteList.self,
-            // NoteGet.self,
+            NoteGet.self,
         ]
     )
 }
