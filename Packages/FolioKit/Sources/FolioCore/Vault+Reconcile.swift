@@ -18,8 +18,13 @@ extension Vault {
     ///   changed on disk, the local text is kept at the Note's path and the external version is saved
     ///   as a Conflict copy next to it (`.conflictCopyCreated`); Notes without unsaved edits are just
     ///   re-read (`.noteModified`, the editor reloads silently).
+    /// - Parameter resolvingICloudConflicts: whether to resolve a Note's iCloud conflict versions by saving each as a
+    ///   Conflict copy (Folio.app). `false` (the CLI) leaves them for Folio.app, so the two never both save a Conflict
+    ///   copy of the same version, and reports `.iCloudConflictUnresolved` instead.
     @discardableResult
-    public func reconcile(_ scope: ReconcileScope, unsavedEdits: [NoteID: String] = [:]) throws -> [VaultChange] {
+    public func reconcile(
+        _ scope: ReconcileScope, unsavedEdits: [NoteID: String] = [:], resolvingICloudConflicts: Bool = true
+    ) throws -> [VaultChange] {
         try mutation.withLock {
             try ensureVaultIsPresent() // a missing Vault isn't "every Note deleted": keep the index
             let roots = roots(of: scope)
@@ -52,7 +57,8 @@ extension Vault {
                         continue
                     }
                     if state.hasICloudConflicts {
-                        changes += try resolveICloudConflicts(at: path)
+                        changes += resolvingICloudConflicts
+                            ? try resolveICloudConflicts(at: path) : [.iCloudConflictUnresolved(id)]
                     }
                     let modified = state.modified
                     guard before != modified else { continue }

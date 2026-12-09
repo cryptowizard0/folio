@@ -9,14 +9,20 @@ public enum DownloadState: Hashable, Sendable {
     case downloading
 }
 
-/// Which Vault files iCloud hasn't downloaded yet. `.system` asks the file system; tests simulate files that are
-/// still in the cloud by passing their own answer (like `VaultClock` for time).
+/// Which Vault files iCloud hasn't downloaded yet, and which have unresolved iCloud conflict versions.
+/// `.system` asks the file system; tests simulate iCloud by passing their own answers (like `VaultClock` for time).
 public struct ICloudDownloads: Sendable {
     /// `true`/`false` overrides the file system's answer for that file; `nil` asks the file system.
     let isNotDownloaded: @Sendable (URL) -> Bool?
+    /// Same, for "has unresolved conflict versions".
+    let hasUnresolvedConflicts: @Sendable (URL) -> Bool?
 
-    public init(isNotDownloaded: @escaping @Sendable (URL) -> Bool?) {
+    public init(
+        isNotDownloaded: @escaping @Sendable (URL) -> Bool?,
+        hasUnresolvedConflicts: @escaping @Sendable (URL) -> Bool? = { _ in nil }
+    ) {
         self.isNotDownloaded = isNotDownloaded
+        self.hasUnresolvedConflicts = hasUnresolvedConflicts
     }
 
     public static var system: ICloudDownloads { ICloudDownloads { _ in nil } }
@@ -45,7 +51,7 @@ struct VaultFileState {
         let status = values.ubiquitousItemDownloadingStatus
         needsDownload = downloads.isNotDownloaded(url) ?? (ubiquitous && status == .notDownloaded)
         isStale = ubiquitous && status != nil && status != .current
-        hasICloudConflicts = ubiquitous && values.ubiquitousItemHasUnresolvedConflicts == true
+        hasICloudConflicts = downloads.hasUnresolvedConflicts(url) ?? (ubiquitous && values.ubiquitousItemHasUnresolvedConflicts == true)
     }
 }
 

@@ -86,6 +86,10 @@ public enum VaultChange: Hashable, Sendable {
     /// The Note was deleted or renamed outside Folio while it had unsaved edits: the local text was written back
     /// at its path (a rename's new file keeps the external version), so the open editor can carry on.
     case unsavedEditsKept(NoteID)
+    /// The Note has iCloud conflict versions that were left alone (`reconcile(resolvingICloudConflicts: false)`,
+    /// as the CLI does so it never races Folio.app to save the same Conflict copy). Reported on every reconcile
+    /// that looks at the Note until someone resolves them.
+    case iCloudConflictUnresolved(NoteID)
 }
 
 public enum VaultError: Error, Equatable, Sendable {
