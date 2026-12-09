@@ -194,4 +194,75 @@ struct BookWriteTests {
         #expect(r.exitCode == 3, "\(r)")
         #expect(r.errorCode == "not_found")
     }
+
+    // MARK: delete
+
+    @Test("book delete 把 Book 文件移入 Trash，保留 .folio/books/ 下的阅读状态文件")
+    func delete() throws {
+        let s = try CLISandbox()
+        let id = try s.addPDFBook("three-body", title: "三体")
+        try s.writeBookState(id, #"{"finished": false, "lastRead": "2026-11-05T08:00:00Z", "position": {"page": 128}}"#)
+
+        let r = try s.run("book", "delete", id, "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        let j = try r.json()
+        #expect(j["dryRun"] == false)
+        #expect(j["book"]["id"] == .string(id))
+        #expect(j["trashItem"]["kind"] == "book")
+        #expect(j["trashItem"]["originalPath"] == "Books/three-body.pdf")
+        #expect(!s.exists("Books/three-body.pdf"))
+        let trashID = try #require(j["trashItem"]["id"].string)
+        #expect(s.exists(".Trash/\(trashID)/three-body.pdf"))
+        #expect(s.exists(".folio/books/\(id).json"))
+        #expect(try s.run("book", "list", "--no-sync", "--json").json()["books"].count == 0)
+    }
+
+    @Test("book delete --dry-run 只预演：返回将移入 Trash 的 Book，不改动任何文件")
+    func deleteDryRun() throws {
+        let s = try CLISandbox()
+        let id = try s.addPDFBook("three-body", title: "三体")
+        let before = s.contents(of: s.vault)
+
+        let r = try s.run("book", "delete", id, "--dry-run", "--json")
+        let human = try s.run("book", "delete", id, "--dry-run")
+
+        #expect(r.exitCode == 0, "\(r)")
+        #expect(try r.json()["dryRun"] == true)
+        #expect(try r.json()["book"]["path"] == "Books/three-body.pdf")
+        #expect(try r.json()["trashItem"] == .null)
+        #expect(human.exitCode == 0, "\(human)")
+        #expect(human.stdout.contains("三体"))
+        #expect(s.contents(of: s.vault) == before)
+    }
+
+    @Test("book delete 不存在的 bookId 报 not_found（退出码 3），--dry-run 也一样")
+    func deleteUnknown() throws {
+        let s = try CLISandbox()
+
+        let r = try s.run("book", "delete", "123-abc", "--json")
+        let dryRun = try s.run("book", "delete", "123-abc", "--dry-run", "--json")
+
+        #expect(r.exitCode == 3, "\(r)")
+        #expect(r.errorCode == "not_found")
+        #expect(dryRun.exitCode == 3, "\(dryRun)")
+    }
+
+    @Test("trash restore 把删除的 Book 放回 Books/ 原文件名，阅读进度随之恢复")
+    func restoreDeletedBook() throws {
+        let s = try CLISandbox()
+        let id = try s.addPDFBook("three-body", title: "三体")
+        try s.writeBookState(id, #"{"finished": false, "lastRead": "2026-11-05T08:00:00Z", "position": {"page": 128}}"#)
+        let deleted = try s.run("book", "delete", id, "--json")
+        let trashID = try #require(try deleted.json()["trashItem"]["id"].string, "\(deleted)")
+
+        let r = try s.run("trash", "restore", trashID, "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        #expect(try r.json()["restoredTo"] == "Books/three-body.pdf")
+        #expect(try r.json()["item"]["kind"] == "book")
+        let info = try s.run("book", "info", id, "--json")
+        #expect(try info.json()["path"] == "Books/three-body.pdf", "\(info)")
+        #expect(try info.json()["position"]["page"] == 128)
+    }
 }
