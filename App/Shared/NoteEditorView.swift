@@ -17,11 +17,12 @@ struct NoteEditorView: View {
                 VStack(spacing: 0) {
                     TextField("标题", text: $store.titleDraft)
                         .textFieldStyle(.plain)
-                        .font(.title2.bold())
+                        .font(.system(size: 22, weight: .bold))
                         .focused($titleFocused)
                         .onSubmit { store.commitTitle() }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
+                        .padding(.horizontal, 24)
+                        .padding(.top, 18)
+                        .padding(.bottom, 10)
                     Divider()
                     content
                 }

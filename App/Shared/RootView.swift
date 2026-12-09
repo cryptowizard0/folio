@@ -23,6 +23,7 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 460)
+        .tint(Theme.accent)
         .alert("出错了", isPresented: Binding(
             get: { store.errorMessage != nil },
             set: { if !$0 { store.errorMessage = nil } }
