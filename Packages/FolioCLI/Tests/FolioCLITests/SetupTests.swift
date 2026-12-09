@@ -132,6 +132,146 @@ struct SetupTests {
         #expect(human.stderr.contains("export PATH="), "\(human)")
         #expect(human.stdout.contains("folio"), "\(human)")
     }
+
+    // MARK: - Skill
+
+    @Test("探测到 Claude Code、Codex、Antigravity 的配置目录时，在各自的 Skill 目录建立指向内置 Skill 的软链")
+    func linksTheSkillForEachDetectedAgent() throws {
+        let s = try CLISandbox()
+        for directory in [".claude", ".codex", ".gemini"] { try s.makeDirectory(directory) }
+
+        let r = try s.run("setup", "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        let source = CLISandbox.expectedSkillSource
+        #expect(FileManager.default.fileExists(atPath: source.appending(path: "SKILL.md").path))
+        let links = [".claude/skills/folio", ".agents/skills/folio", ".gemini/config/skills/folio"]
+        for link in links {
+            #expect(s.symlinkDestination(s.home.appending(path: link)) == source.path, "\(link)")
+            #expect(FileManager.default.fileExists(atPath: s.home.appending(path: "\(link)/SKILL.md").path), "\(link)")
+        }
+        let skills = try r.json()["skills"].array
+        #expect(skills.map(\.["agent"]) == ["Claude Code", "Codex", "Antigravity"])
+        #expect(skills.map(\.["path"]) == links.map { .string(s.home.appending(path: $0).path) })
+        #expect(skills.allSatisfy { $0["status"] == "created" && $0["mode"] == "link" })
+        #expect(try r.json()["skillSource"] == .string(source.path))
+    }
+
+    @Test("只为本机已有的 Agent 建软链；一个都没有时不建任何 Skill 目录，并提示用 --skill-dir")
+    func onlyDetectedAgents() throws {
+        let s = try CLISandbox()
+        try s.makeDirectory(".gemini")
+
+        let one = try s.run("setup", "--json")
+
+        #expect(try one.json()["skills"].array.map(\.["agent"]) == ["Antigravity"])
+        #expect(!FileManager.default.fileExists(atPath: s.home.appending(path: ".claude").path))
+        #expect(!FileManager.default.fileExists(atPath: s.home.appending(path: ".agents").path))
+
+        let t = try CLISandbox()
+        let none = try t.run("setup", "--json")
+
+        #expect(none.exitCode == 0, "\(none)")
+        #expect(try none.json()["skills"].array.isEmpty)
+        #expect(try none.json()["hints"].array.contains { $0.string?.contains("--skill-dir") == true })
+        #expect(none.stderr.contains("--skill-dir"), "\(none)")
+        #expect(t.contents(of: t.home) == [".local", ".local/bin", ".local/bin/folio"])
+    }
+
+    @Test("Claude Code 的配置目录按 CLAUDE_CONFIG_DIR 找，Codex 也按 CODEX_HOME 探测")
+    func agentConfigDirectoriesFromEnvironment() throws {
+        let s = try CLISandbox()
+        let claude = s.base.appending(path: "claude-config", directoryHint: .isDirectory)
+        let codex = s.base.appending(path: "codex-home", directoryHint: .isDirectory)
+        for directory in [claude, codex] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        s.environment["CLAUDE_CONFIG_DIR"] = claude.path
+        s.environment["CODEX_HOME"] = codex.path
+
+        let r = try s.run("setup", "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        let source = CLISandbox.expectedSkillSource.path
+        #expect(s.symlinkDestination(claude.appending(path: "skills/folio")) == source)
+        #expect(s.symlinkDestination(s.home.appending(path: ".agents/skills/folio")) == source)
+        #expect(!FileManager.default.fileExists(atPath: s.home.appending(path: ".claude").path))
+    }
+
+    @Test("--skill-dir 手动指定 Skill 目录（可多次），这时不再自动探测")
+    func explicitSkillDirectories() throws {
+        let s = try CLISandbox()
+        try s.makeDirectory(".claude")
+        let first = s.base.appending(path: "agent-a/skills", directoryHint: .isDirectory)
+        let second = s.base.appending(path: "agent-b/skills", directoryHint: .isDirectory)
+
+        let r = try s.run("setup", "--skill-dir", first.path, "--skill-dir", second.path, "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        let source = CLISandbox.expectedSkillSource.path
+        #expect(s.symlinkDestination(first.appending(path: "folio")) == source)
+        #expect(s.symlinkDestination(second.appending(path: "folio")) == source)
+        #expect(!FileManager.default.fileExists(atPath: s.home.appending(path: ".claude/skills").path))
+        #expect(try r.json()["skills"].array.map(\.["agent"]) == [.null, .null])
+    }
+
+    @Test("重复运行时 Skill 软链保持不变（unchanged），指向别处的旧软链被替换")
+    func skillLinksAreIdempotent() throws {
+        let s = try CLISandbox()
+        try s.makeDirectory(".claude/skills")
+        try s.makeDirectory(".codex")
+        let stale = s.home.appending(path: ".claude/skills/folio")
+        try FileManager.default.createSymbolicLink(atPath: stale.path, withDestinationPath: "/Old/Folio.app/Contents/Resources/Skills/folio")
+
+        let first = try s.run("setup", "--json")
+        let second = try s.run("setup", "--json")
+
+        #expect(try first.json()["skills"].array.map(\.["status"]) == ["replaced", "created"])
+        #expect(try first.json()["skills"][0]["previous"] == "/Old/Folio.app/Contents/Resources/Skills/folio")
+        #expect(try second.json()["skills"].array.map(\.["status"]) == ["unchanged", "unchanged"])
+        #expect(s.symlinkDestination(stale) == CLISandbox.expectedSkillSource.path)
+    }
+
+    @Test("--copy 复制一份 Skill 而不是建软链；再次 --copy 会更新这份复制，改回软链模式也能替换它")
+    func copyMode() throws {
+        let s = try CLISandbox()
+        try s.makeDirectory(".claude")
+        let installed = s.home.appending(path: ".claude/skills/folio")
+
+        let first = try s.run("setup", "--copy", "--json")
+
+        #expect(first.exitCode == 0, "\(first)")
+        #expect(s.isRealDirectory(installed))
+        let original = try Data(contentsOf: CLISandbox.expectedSkillSource.appending(path: "SKILL.md"))
+        #expect(try Data(contentsOf: installed.appending(path: "SKILL.md")) == original)
+        #expect(try first.json()["skills"][0]["mode"] == "copy")
+
+        try s.write(installed.appending(path: "SKILL.md"), "outdated")
+        let again = try s.run("setup", "--copy", "--json")
+
+        #expect(again.exitCode == 0, "\(again)")
+        #expect(try again.json()["skills"][0]["status"] == "replaced")
+        #expect(try Data(contentsOf: installed.appending(path: "SKILL.md")) == original)
+
+        let linked = try s.run("setup", "--json")
+
+        #expect(linked.exitCode == 0, "\(linked)")
+        #expect(s.symlinkDestination(installed) == CLISandbox.expectedSkillSource.path)
+    }
+
+    @Test("Skill 目录里已有别人的 folio 文件夹时不覆盖：报 protected（8），CLI 软链也不建")
+    func refusesToOverwriteSomeoneElsesSkill() throws {
+        let s = try CLISandbox()
+        try s.write(s.home.appending(path: ".claude/skills/folio/SKILL.md"), "mine")
+
+        let r = try s.run("setup", "--json")
+
+        #expect(r.exitCode == 8, "\(r)")
+        #expect(try r.errorJSON()["error"]["conflicts"][0] == .string(s.home.appending(path: ".claude/skills/folio").path))
+        let skill = try Data(contentsOf: s.home.appending(path: ".claude/skills/folio/SKILL.md"))
+        #expect(String(decoding: skill, as: UTF8.self) == "mine")
+        #expect(!FileManager.default.fileExists(atPath: s.home.appending(path: ".local").path))
+    }
 }
 
 extension CLISandbox {
