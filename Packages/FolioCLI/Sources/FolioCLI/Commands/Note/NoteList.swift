@@ -49,7 +49,7 @@ struct NoteList: ParsableCommand {
         }
         var notes = try session.vault.notes(in: scope, sortedBy: sort, taggedWith: Set(tags))
         if pinned { notes = notes.filter(\.isPinned) }
-        let page = notes.dropFirst(offset).prefix(limit ?? Int.max).map(NotePayload.init)
+        let page = notes.dropFirst(offset).prefix(limit ?? Int.max).map { NotePayload($0) }
         try global.output.emit(Result(total: notes.count, offset: offset, notes: Array(page))) {
             page.map(HumanFormat.noteLine).joined(separator: "\n")
         }

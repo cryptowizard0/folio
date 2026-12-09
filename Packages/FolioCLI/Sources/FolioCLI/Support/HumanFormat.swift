@@ -14,4 +14,14 @@ enum HumanFormat {
     static func noteLine(_ note: NotePayload) -> String {
         "\(note.pinned ? "*" : " ") \(note.title)  \(note.notebook ?? "-")  \(date(note.modified))  \(note.id)"
     }
+
+    /// One Book per line: `* Title — Author  Books/x.pdf  id` (`*` = Finished).
+    static func bookLine(_ book: BookPayload) -> String {
+        "\(book.finished ? "*" : " ") \(book.title)\(book.author.map { " — \($0)" } ?? "")  \(book.path)  \(book.id)"
+    }
+
+    /// One Trash item per line: `2026-11-04 17:00  note  Notebooks/工作/周报.md  <id>`.
+    static func trashLine(_ item: TrashItemPayload) -> String {
+        "\(date(item.deletedAt))  \(item.kind)  \(item.originalPath)  \(item.id)"
+    }
 }

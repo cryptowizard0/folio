@@ -19,7 +19,8 @@ public struct NotePayload: Encodable, Sendable {
     public let tags: [String]
     public let snippet: String
 
-    public init(_ note: Note) {
+    /// `snippet`: what to show instead of the start of the body (e.g. a search match).
+    public init(_ note: Note, snippet: String? = nil) {
         id = note.id.path
         title = note.title
         notebook = note.notebook
@@ -27,7 +28,7 @@ public struct NotePayload: Encodable, Sendable {
         modified = note.modified
         pinned = note.isPinned
         tags = note.tags
-        snippet = note.snippet
+        self.snippet = snippet ?? note.snippet
     }
 
     private enum CodingKeys: String, CodingKey { case id, title, notebook, subpath, modified, pinned, tags, snippet }

@@ -21,9 +21,9 @@ public struct FolioCommand: ParsableCommand {
             // SyncCommand.self,
             NotebookCommand.self,
             NoteCommand.self,
-            // SearchCommand.self,
-            // BookCommand.self,
-            // TrashCommand.self,
+            SearchCommand.self,
+            BookCommand.self,
+            TrashCommand.self,
         ]
     )
 
