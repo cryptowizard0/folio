@@ -23,8 +23,7 @@ struct NotebookDelete: ParsableCommand {
     func run() throws {
         let session = try global.openVault()
         let vault = session.vault
-        guard name != Notebook.inboxName else { throw VaultError.inboxIsProtected }
-        guard try vault.notebooks().contains(where: { $0.name == name }) else { throw VaultError.notebookNotFound(name) }
+        try NotebookName.requireExisting(name, in: vault)
 
         try vault.reconcile(.paths(["Notebooks/\(name)"]), resolvingICloudConflicts: false)
         let notes = try vault.notes(in: .notebook(name)).map(\.id).sorted { $0.path < $1.path }

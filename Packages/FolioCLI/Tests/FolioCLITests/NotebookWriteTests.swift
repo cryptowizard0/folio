@@ -197,4 +197,18 @@ struct NotebookWriteTests {
         #expect(r.errorCode == "not_found")
         #expect(dryRun.exitCode == 3, "\(dryRun)")
     }
+
+    @Test("Notebook 名称不能逃出 Notebooks/：../Books 之类报 not_found，不动任何文件")
+    func namesCannotEscapeNotebooks() throws {
+        let s = try CLISandbox()
+        try s.addPDFBook("sicp")
+        let before = s.contents(of: s.vault)
+
+        let rename = try s.run("notebook", "rename", "../Books", "x", "--json")
+        let delete = try s.run("notebook", "delete", "../Books", "--json")
+
+        #expect(rename.exitCode == 3, "\(rename)")
+        #expect(delete.exitCode == 3, "\(delete)")
+        #expect(s.contents(of: s.vault) == before)
+    }
 }

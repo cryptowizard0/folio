@@ -23,6 +23,7 @@ struct NotebookRename: ParsableCommand {
 
     func run() throws {
         let session = try global.openVault()
+        try NotebookName.requireExisting(name, in: session.vault)
         let notebook = NotebookPayload(try session.vault.renameNotebook(name, to: newName))
         try global.output.emit(Result(from: name, notebook: notebook)) {
             "Renamed Notebook \(name) to \(notebook.name)"
