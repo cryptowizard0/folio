@@ -94,12 +94,17 @@ public final class Vault: Sendable {
             case .notebook(let name): notebook = name
             }
             let directory = try existingNotebookDirectory(notebook)
-            let base = Titles.untitled(clock)
-            let title = Titles.unique(base, taken: try titles(inNotebookOf: directory))
-            let path = layout.notePath(directory: directory, title: title)
-            try files.write(Data(), to: layout.url(path))
+            let path = try createNoteFile(in: directory, title: Titles.untitled(clock), data: Data())
             return try indexFile(at: path, text: NoteText(""))
         }
+    }
+
+    /// Writes `data` as a new Note file titled `title` in `directory` (a number suffix on a clash with a Title in
+    /// its Notebook) and returns its path. Call inside `mutation`.
+    func createNoteFile(in directory: String, title: String, data: Data) throws -> String {
+        let path = layout.notePath(directory: directory, title: Titles.unique(title, taken: try titles(inNotebookOf: directory)))
+        try files.write(data, to: layout.url(path))
+        return path
     }
 
     /// The Note's body: the file's text without any front matter (front matter is never shown or written by Folio).

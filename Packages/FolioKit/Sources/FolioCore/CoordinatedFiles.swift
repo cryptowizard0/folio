@@ -42,6 +42,27 @@ public struct CoordinatedFiles: Sendable {
         }
     }
 
+    /// Read-modify-write in one coordinated write, so no other process coordinating on the file (Folio.app, another
+    /// `folio`, iCloud) can write between the read and the write and have its change lost. `change` gets the file's
+    /// current bytes (`nil` if there's no file) and edits them in place; if they end up different (and not `nil`)
+    /// they're written atomically, creating missing folders. Returns what `change` returns. Don't call other
+    /// `CoordinatedFiles` methods on the same file from inside `change` (nested coordination can deadlock).
+    @discardableResult
+    public func update<T>(_ url: URL, _ change: (inout Data?) throws -> T) throws -> T {
+        var result: T?
+        try writing(url, options: [.forReplacing]) { url in
+            let original = FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
+            var data = original
+            result = try change(&data)
+            if let data, data != original {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url, options: .atomic)
+            }
+        }
+        guard let result else { throw CocoaError(.fileWriteUnknown) }
+        return result
+    }
+
     /// Creates a folder (and missing parents); an existing folder is left alone.
     func createDirectory(_ url: URL) throws {
         try writing(url, options: []) { url in
