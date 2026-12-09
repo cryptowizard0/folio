@@ -78,10 +78,18 @@ public final class Vault: Sendable {
 
     // MARK: - Notes
 
-    /// The Notes in `scope`: Pinned Notes first, each group sorted by `order`.
+    /// The Notes in `scope`: Pinned Notes first, each group sorted by `order`. With `tags`, only the Notes whose
+    /// front matter has every one of them (compared case-insensitively).
     /// Served from the index (no Note file reads).
-    public func notes(in scope: NoteScope, sortedBy order: NoteOrder = .modified) throws -> [Note] {
-        try applyingPins(to: order.sort(index.notes(in: scope)))
+    public func notes(
+        in scope: NoteScope, sortedBy order: NoteOrder = .modified, taggedWith tags: Set<String> = []
+    ) throws -> [Note] {
+        var notes = try index.notes(in: scope)
+        if !tags.isEmpty {
+            let wanted = Set(tags.map { $0.lowercased() })
+            notes = notes.filter { wanted.isSubset(of: Set($0.tags.map { $0.lowercased() })) }
+        }
+        return try applyingPins(to: order.sort(notes))
     }
 
     /// Creates an empty Untitled note in the scope's Notebook; from All notes it goes into Inbox

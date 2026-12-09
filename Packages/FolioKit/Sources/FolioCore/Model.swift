@@ -115,3 +115,11 @@ public enum VaultError: Error, Equatable, Sendable {
     /// More than one Note has this Title; `candidates` are their ids, sorted. Pick one by `NoteID`.
     case ambiguousTitle(String, candidates: [NoteID])
 }
+
+/// How a caller (the CLI) names a Note, from most to least precise. See `Vault.locate(_:)`.
+public enum NoteAddress: Hashable, Sendable {
+    case id(NoteID)
+    /// A Note's Title, within one Notebook (looked up on disk) or, with `notebook: nil`, anywhere in the Vault
+    /// (looked up in the index: reconcile first if it may be behind). Compared case-insensitively.
+    case title(String, notebook: String? = nil)
+}
