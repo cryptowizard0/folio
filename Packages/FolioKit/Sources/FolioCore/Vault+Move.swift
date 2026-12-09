@@ -16,9 +16,12 @@ extension Vault {
                 return try withPin(index.note(at: id.path) ?? indexFile(at: id.path, text: readText(id)))
             }
             let directory = try existingNotebookDirectory(notebook)
-            let title = Titles.unique(current.title, taken: try titles(inNotebookOf: directory))
-            let newPath = layout.notePath(directory: directory, title: title)
-            try files.move(layout.url(id.path), to: layout.url(newPath))
+            let newPath = try placingUniquely {
+                let title = Titles.unique(current.title, taken: try titles(inNotebookOf: directory))
+                let newPath = layout.notePath(directory: directory, title: title)
+                try files.move(layout.url(id.path), to: layout.url(newPath))
+                return newPath
+            }
             try rebaseRelativeLinks(at: newPath, from: current.directory)
             try index.remove(paths: [id.path])
             try movePins(from: id.path, to: newPath)

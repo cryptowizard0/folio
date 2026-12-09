@@ -18,8 +18,13 @@ extension Vault {
     ///   changed on disk, the local text is kept at the Note's path and the external version is saved
     ///   as a Conflict copy next to it (`.conflictCopyCreated`); Notes without unsaved edits are just
     ///   re-read (`.noteModified`, the editor reloads silently).
+    /// - Parameter resolvingICloudConflicts: whether to resolve a Note's iCloud conflict versions by saving each as a
+    ///   Conflict copy (Folio.app). `false` (the CLI) leaves them for Folio.app, so the two never both save a Conflict
+    ///   copy of the same version, and reports `.iCloudConflictUnresolved` instead.
     @discardableResult
-    public func reconcile(_ scope: ReconcileScope, unsavedEdits: [NoteID: String] = [:]) throws -> [VaultChange] {
+    public func reconcile(
+        _ scope: ReconcileScope, unsavedEdits: [NoteID: String] = [:], resolvingICloudConflicts: Bool = true
+    ) throws -> [VaultChange] {
         try mutation.withLock {
             try ensureVaultIsPresent() // a missing Vault isn't "every Note deleted": keep the index
             let roots = roots(of: scope)
@@ -52,7 +57,8 @@ extension Vault {
                         continue
                     }
                     if state.hasICloudConflicts {
-                        changes += try resolveICloudConflicts(at: path)
+                        changes += resolvingICloudConflicts
+                            ? try resolveICloudConflicts(at: path) : [.iCloudConflictUnresolved(id)]
                     }
                     let modified = state.modified
                     guard before != modified else { continue }
@@ -169,9 +175,12 @@ extension Vault {
     func saveConflictCopy(_ text: String, of path: String) throws -> NoteID {
         guard let original = NotePath(path) else { throw VaultError.noteNotFound(NoteID(path: path)) }
         let base = "\(original.title) (\(Self.conflictPrefix) \(clock.timestamp(.minute)))"
-        let title = Titles.unique(base, taken: try titles(inNotebookOf: original.directory))
-        let copy = layout.notePath(directory: original.directory, title: title)
-        try files.write(Data(text.utf8), to: layout.url(copy))
+        let copy = try placingUniquely {
+            let title = Titles.unique(base, taken: try titles(inNotebookOf: original.directory))
+            let copy = layout.notePath(directory: original.directory, title: title)
+            try files.create(Data(text.utf8), at: layout.url(copy))
+            return copy
+        }
         try indexFile(at: copy, text: NoteText(text))
         return NoteID(path: copy)
     }

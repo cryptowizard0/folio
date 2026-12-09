@@ -44,6 +44,8 @@ final class TestVault {
     private let base: URL
     /// Absolute paths of the files simulated as "in iCloud, not downloaded yet".
     private let notDownloaded = PathSet()
+    /// Absolute paths of the files simulated as having unresolved iCloud conflict versions.
+    private let conflicted = PathSet()
 
     init() throws {
         base = FileManager.default.temporaryDirectory
@@ -62,11 +64,34 @@ final class TestVault {
     /// Closes the current Vault and opens the same folder again with the same index (like an app relaunch).
     func reopen() throws {
         vault = nil
+        vault = try Vault.open(at: root, indexURL: indexURL, clock: clock.vaultClock, downloads: iCloud)
+    }
+
+    /// Another process on this Mac (the `folio` CLI, a second CLI run) using the same Vault folder: opened like the
+    /// CLI opens it, with its own index named `name`, the same clock and simulated iCloud state.
+    func openAnother(_ name: String) throws -> Vault {
+        try Vault.openExisting(
+            at: root, indexURL: base.appending(path: "\(name)/index.sqlite"), clock: clock.vaultClock, downloads: iCloud)
+    }
+
+    /// The simulated iCloud state of this Vault's files (see `setNotDownloaded`, `setHasICloudConflicts`).
+    var iCloud: ICloudDownloads {
         let notDownloaded = self.notDownloaded
-        let downloads = ICloudDownloads { url in
-            notDownloaded.paths.withLock { $0.contains(url.standardizedFileURL.path) } ? true : nil
-        }
-        vault = try Vault.open(at: root, indexURL: indexURL, clock: clock.vaultClock, downloads: downloads)
+        let conflicted = self.conflicted
+        return ICloudDownloads(
+            isNotDownloaded: { url in
+                notDownloaded.paths.withLock { $0.contains(url.standardizedFileURL.path) } ? true : nil
+            },
+            hasUnresolvedConflicts: { url in
+                conflicted.paths.withLock { $0.contains(url.standardizedFileURL.path) } ? true : nil
+            })
+    }
+
+    /// Simulates iCloud: the file at `relativePath` has (`true`) or no longer has unresolved conflict versions.
+    /// There are no actual `NSFileVersion`s behind it, so resolving finds nothing to save.
+    func setHasICloudConflicts(_ relativePath: String, _ conflicted: Bool = true) {
+        let path = url(relativePath).standardizedFileURL.path
+        self.conflicted.paths.withLock { if conflicted { $0.insert(path) } else { $0.remove(path) } }
     }
 
     /// Simulates iCloud: the file at `relativePath` is (`false`) or isn't yet (`true`) downloaded to this Mac.
@@ -122,4 +147,13 @@ final class TestVault {
             .filter { !$0.hasPrefix(".") }
             .sorted()
     }
+}
+
+/// Runs `body(0..<count)` on as many threads at once as the system allows; rethrows the first error thrown.
+func concurrently(_ count: Int, _ body: @Sendable (Int) throws -> Void) throws {
+    let errors = Mutex<[any Error]>([])
+    DispatchQueue.concurrentPerform(iterations: count) { i in
+        do { try body(i) } catch { errors.withLock { $0.append(error) } }
+    }
+    if let error = errors.withLock({ $0.first }) { throw error }
 }
