@@ -41,7 +41,7 @@ struct PlainTextEditor: NSViewRepresentable {
         textView.textColor = .textColor
         textView.typingAttributes = coordinator.styler.baseAttributes
         textView.backgroundColor = .textBackgroundColor
-        textView.textContainerInset = NSSize(width: 16, height: 12)
+        textView.textContainerInset = NSSize(width: 20, height: 12)
         textView.minSize = .zero
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true

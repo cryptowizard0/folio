@@ -4,7 +4,8 @@ import FolioEditor
 /// Colours the editor's Markdown as you type. As the text storage's delegate it re-styles only what
 /// `MarkdownHighlighter` says changed (the edited paragraph, or to the end of the text when a code fence
 /// opened or closed), and only with attribute changes, so typing stays fast. Text over ~1 MB stays plain.
-/// Uses semantic colours, so light / dark switches need no re-styling.
+/// Markdown syntax (`#`, `>`, list markers, fences, link targets) is greyed out so the text reads first; the only
+/// colour is the accent on links. Uses semantic / dynamic colours, so light / dark switches need no re-styling.
 final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private var highlighter = MarkdownHighlighter()
     private(set) var fontSize: CGFloat
@@ -15,8 +16,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// The attributes of plain body text; also the text view's typing attributes.
     var baseAttributes: [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: fontSize), .foregroundColor: NSColor.textColor]
+        [.font: NSFont.systemFont(ofSize: fontSize), .foregroundColor: NSColor.textColor, .paragraphStyle: paragraph]
     }
+
+    private let paragraph: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 4
+        return style
+    }()
 
     func textStorage(
         _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
@@ -63,16 +70,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             default: 1.0
             }
             textStorage.addAttribute(.font, value: NSFont.systemFont(ofSize: fontSize * scale, weight: .bold), range: range)
+            greyLeading(0x23, in: range, of: textStorage)
         case .quote:
             textStorage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range)
+            greyLeading(0x3E, in: range, of: textStorage)
         case .listMarker:
-            textStorage.addAttribute(.foregroundColor, value: NSColor.systemOrange, range: range)
+            textStorage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
         case .codeFence:
             textStorage.addAttributes([.font: monospaced, .foregroundColor: NSColor.tertiaryLabelColor], range: range)
         case .codeBlock:
-            textStorage.addAttributes([.font: monospaced, .foregroundColor: NSColor.systemBrown], range: range)
+            textStorage.addAttribute(.font, value: monospaced, range: range)
         case .inlineCode:
-            textStorage.addAttributes([.font: monospaced, .foregroundColor: NSColor.systemPink], range: range)
+            textStorage.addAttributes([.font: monospaced, .backgroundColor: NSColor.quaternarySystemFill], range: range)
         case .strong:
             add(.bold, to: range, in: textStorage)
         case .emphasis:
@@ -83,10 +92,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 .foregroundColor: NSColor.secondaryLabelColor,
             ], range: range)
         case .link:
-            textStorage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: range)
+            textStorage.addAttribute(.foregroundColor, value: NSColor.folioAccent, range: range)
         case .linkTarget:
-            textStorage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range)
+            textStorage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
         }
+    }
+
+    /// Greys out a heading's leading `#`s or a quote's leading `>`s (and the spaces between them).
+    private func greyLeading(_ marker: unichar, in range: NSRange, of textStorage: NSTextStorage) {
+        let text = textStorage.mutableString
+        var end = range.location
+        while end < NSMaxRange(range), [marker, 0x20, 0x09].contains(text.character(at: end)) { end += 1 }
+        guard end > range.location else { return }
+        textStorage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
+                                 range: NSRange(location: range.location, length: end - range.location))
     }
 
     private var monospaced: NSFont {
