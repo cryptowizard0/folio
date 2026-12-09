@@ -127,4 +127,71 @@ struct BookWriteTests {
         #expect(missing.errorCode == "not_found")
         #expect(s.contents(of: s.url("Books")).isEmpty)
     }
+
+    // MARK: finish
+
+    /// The Book's state file, parsed.
+    private func state(_ s: CLISandbox, _ id: String) throws -> JSON {
+        try JSON(parsing: s.read(".folio/books/\(id).json"))
+    }
+
+    @Test("book finish 标记 Finished，不改动最后阅读时间与 Reading position")
+    func finish() throws {
+        let s = try CLISandbox()
+        let id = try s.addPDFBook("three-body", title: "三体")
+        try s.writeBookState(id, #"{"finished": false, "lastRead": "2026-11-05T08:00:00Z", "position": {"page": 128}}"#)
+
+        let r = try s.run("book", "finish", id, "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        #expect(try r.json()["book"]["id"] == .string(id))
+        #expect(try r.json()["book"]["finished"] == true)
+        #expect(try r.json()["book"]["lastRead"] == "2026-11-05T08:00:00Z")
+        #expect(try state(s, id)["finished"] == true)
+        #expect(try state(s, id)["lastRead"] == "2026-11-05T08:00:00Z")
+        #expect(try state(s, id)["position"]["page"] == 128)
+        let reading = try s.run("book", "list", "--reading", "--no-sync", "--json")
+        #expect(try reading.json()["books"].count == 0, "\(reading)")
+    }
+
+    @Test("book finish --undo 取消 Finished，Book 回到 Currently reading")
+    func unfinish() throws {
+        let s = try CLISandbox()
+        let id = try s.addPDFBook("sapiens", title: "人类简史")
+        try s.writeBookState(id, #"{"finished": true, "lastRead": "2026-10-01T08:00:00Z", "position": {"page": 2}}"#)
+
+        let r = try s.run("book", "finish", id, "--undo", "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        #expect(try r.json()["book"]["finished"] == false)
+        #expect(try state(s, id)["finished"] == false)
+        #expect(try state(s, id)["lastRead"] == "2026-10-01T08:00:00Z")
+        let reading = try s.run("book", "list", "--reading", "--no-sync", "--json")
+        #expect(try reading.json()["books"].array.map { $0["id"].string } == [id], "\(reading)")
+    }
+
+    @Test("book finish 对从未打开的 Book 也可用，最后阅读时间仍为空；人类可读输出说明结果")
+    func finishUnopened() throws {
+        let s = try CLISandbox()
+        let id = try s.addPDFBook("sicp", title: "SICP")
+
+        let r = try s.run("book", "finish", id, "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        #expect(try r.json()["book"]["lastRead"] == .null)
+        #expect(try state(s, id)["finished"] == true)
+        let human = try s.run("book", "finish", id, "--undo")
+        #expect(human.exitCode == 0, "\(human)")
+        #expect(human.stdout.contains("SICP"))
+    }
+
+    @Test("book finish 不存在的 bookId 报 not_found（退出码 3）")
+    func finishUnknown() throws {
+        let s = try CLISandbox()
+
+        let r = try s.run("book", "finish", "123-abc", "--json")
+
+        #expect(r.exitCode == 3, "\(r)")
+        #expect(r.errorCode == "not_found")
+    }
 }

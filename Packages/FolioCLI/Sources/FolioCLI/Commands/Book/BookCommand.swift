@@ -9,6 +9,7 @@ struct BookCommand: ParsableCommand {
             BookList.self,
             BookInfo.self,
             BookImportCommand.self,
+            BookFinish.self,
         ]
     )
 }
