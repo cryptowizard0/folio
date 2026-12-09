@@ -22,6 +22,8 @@ let package = Package(
                 "Packages", "docs", "README.md", "GLOSSARY.md", "CLAUDE.md", "project.yml", "Tools", "scripts",
                 // Xcode's outputs (gitignored): build/ holds package checkouts with their own resources.
                 "build", "Folio.xcodeproj", "Config",
+                // The app icon is compiled by Xcode's asset catalog step only.
+                "Resources/Assets.xcassets",
             ],
             sources: ["App"],
             resources: [.copy("Resources/Preview")]

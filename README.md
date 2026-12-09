@@ -24,5 +24,6 @@ Swift 6 · SwiftUI · TextKit 2 · swift-cmark (GFM) · GRDB (SQLite FTS5) · PD
 - `brew install xcodegen`
 - 免费 Apple ID 即可（Mac 本地签名）；以后做 iOS 版需要付费开发者账号
 - 生成工程并编译：`xcodegen generate && open Folio.xcodeproj`（`.xcodeproj` 不进仓库）
+- App 图标由 `scripts/make-icon.swift` 用代码绘制，改完运行 `swift scripts/make-icon.swift` 重新生成 `Resources/Assets.xcassets`
 - 核心模块测试：`cd Packages/FolioKit && swift test`
 - 没有 Xcode 时只检查 App 层能否编译：在仓库根目录 `swift build --product FolioDevApp`（根目录的 `Package.swift` 仅供开发检查用）
