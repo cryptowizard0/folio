@@ -99,8 +99,13 @@ extension Vault {
                 try files.remove(trash.appending(path: name))
                 removed.insert(name)
             }
-            // Only what was removed here: an item another process put in the Trash meanwhile stays listed.
-            try updateTrashManifest { $0.items.removeAll { removed.contains($0.id) } }
+            // Drops what was removed here (and entries whose files are long gone); an item another process put in
+            // the Trash meanwhile stays listed.
+            try updateTrashManifest { manifest in
+                manifest.items.removeAll {
+                    removed.contains($0.id) || !FileManager.default.fileExists(atPath: layout.url($0.trashPath).path)
+                }
+            }
         }
     }
 
