@@ -1,0 +1,16 @@
+# CLI 随 App 一体分发，但以非沙盒进程独立索引运行
+
+为了让 Agent 和终端用户安全地读写 **Vault**、`folio` CLI 直接内置在 `Folio.app/Contents/MacOS/folio`（连同 Skill 资源打包进 `Contents/Resources/Skills/folio/`），保证与 App 版本一致且开箱即用。但 `folio` 以非沙盒进程运行，维护各自独立的本地 SQLite 索引（`~/Library/Caches/folio-cli/Index/<hash>.sqlite`），并与运行中的 `Folio.app` 采用「外部编辑器」并发语义（不建 XPC/IPC 通道）。
+
+## Considered Options
+
+- **CLI 独立分发（不放进 `Folio.app`）**：能避免增加 `.app` 安装包体积，但用户需要额外维护 CLI 安装与升级，容易和 `Folio.app` 发生版本或索引 schema 漂移。改为一体分发；先以现有 15 MB 上限实测打包体积，若超限优先评估通过共享 `FolioKit` 动态库压缩，仍超出时再按实测值调整 CI 阈值。
+- **与 `Folio.app` 共用同一份 SQLite 索引**：一方面 `Folio.app` 运行在 App Sandbox 内，非沙盒 CLI 读取其容器目录在 macOS 15 会触发 App Data TCC 权限拦截，而免费 Apple ID 也没有稳定的 App Group；另一方面，GUI 目前通过比对本地索引的 `modified` 与磁盘修改时间（`Vault.reconcile`）来发现外部改动，若 CLI 直接更新了同一份索引，GUI 的 `VaultWatcher` 会误判文件未变化，导致打开中的 **Note** 不刷新，甚至绕过未保存编辑的 **Conflict copy** 保护。
+- **通过 XPC / 本地 IPC 让 CLI 委托运行中的 `Folio.app` 读写**：能拿到 GUI 内存里的未保存状态，但需要引入常驻通信协议、处理 App 未启动时的回退逻辑，且受限于 App Sandbox 与无付费签名。采用外部编辑器模型更简单：CLI 通过 `NSFileCoordinator` 写盘并提供 `--if-match` 乐观锁，若撞上 GUI 1 秒防抖内的未保存编辑，由 `Folio.app` 自动保留本地稿并将 CLI 的版本另存为 **Conflict copy**，双方均不丢数据。
+
+## Consequences
+
+- `Folio.app` 继续保留 App Sandbox；`folio` 目标不附带 sandbox entitlement，可以接受任意路径参数（如 `--vault`、导入 **Book**、添加 **Attachment**）。
+- CLI 首次在某个 **Vault** 上执行全局查询时会独立建立一次索引；单点读写命令只做局部索引更新，不扫全盘。CLI 对账时只上报未解决的 iCloud 冲突状态，不主动解决 `NSFileVersion` 冲突，避免与 `Folio.app` 各自生成重复的 **Conflict copy**。
+- 因为跨进程并发成为常态，`NoteIndex` 必须配置 SQLite `busyMode` 且不对 `SQLITE_BUSY` 触发删库重建；`.folio/pins.json`、`.Trash/manifest.json`、`.folio/books/<id>.json` 以及带 `--if-match` 校验的 **Note** 写入需在单次 `NSFileCoordinator` 写协调块内原子完成；CLI 写入不走依赖旧索引 mtime 的 `keepUnreconciledExternalEdit`，新建文件需采用防覆盖原子落位以防多进程同名静默覆盖。
+- CLI 无法直接读取沙盒内 `UserDefaults` 的 **Vault** 书签，由 `folio setup`（`Folio.app` 设置页提供一键复制命令）将路径写入 `~/.config/folio/config.json`，并通过软链同步安装 CLI 与各 Agent 目录下的 Skill，保证升级 `Folio.app` 后始终同版本。
