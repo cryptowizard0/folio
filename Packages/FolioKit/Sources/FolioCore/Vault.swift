@@ -42,6 +42,20 @@ public final class Vault: Sendable {
         return vault
     }
 
+    /// Opens a folder that already is a Vault, without creating anything in it (the CLI's entry point; only
+    /// `folio init` uses `open`, which sets up a new Vault). The folder must have a `Notebooks/` directory;
+    /// missing Inbox, `Attachments/` etc. are left missing (Inbox is re-created when a Note is created in it).
+    /// Throws `.vaultMissing` — before touching the index — if there's no `Notebooks/` at `root`.
+    public static func openExisting(
+        at root: URL, indexURL: URL, clock: VaultClock = .system, downloads: ICloudDownloads = .system
+    ) throws -> Vault {
+        var isDirectory: ObjCBool = false
+        let notebooks = VaultLayout(root: root.standardizedFileURL).url(VaultLayout.notebooks)
+        guard FileManager.default.fileExists(atPath: notebooks.path, isDirectory: &isDirectory), isDirectory.boolValue
+        else { throw VaultError.vaultMissing }
+        return Vault(root: root, index: try NoteIndex(url: indexURL), clock: clock, downloads: downloads)
+    }
+
     /// Where the app keeps the index for the Vault at `root`: `Application Support/Folio/Index/<hash of the path>.sqlite`.
     /// One index per Vault folder, so switching Vaults never mixes them up. Local to this device; never synced.
     public static func defaultIndexURL(for root: URL) throws -> URL {
