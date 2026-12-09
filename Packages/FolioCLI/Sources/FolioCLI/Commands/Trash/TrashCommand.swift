@@ -4,10 +4,11 @@ import ArgumentParser
 struct TrashCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "trash",
-        abstract: "List and restore what's in the Trash.",
+        abstract: "List, restore and empty the Trash.",
         subcommands: [
             TrashList.self,
             TrashRestore.self,
+            TrashEmpty.self,
         ]
     )
 }
