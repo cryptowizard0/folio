@@ -223,6 +223,20 @@ struct NoteEditTests {
         #expect(try s.read("Notebooks/读书/周报.md") == "另一篇")
     }
 
+    @Test("仅 --title 加 --no-sync：跳过对账查旧索引，找不到外部新建的 Note 时报 not_found 且不写")
+    func byTitleNoSync() throws {
+        let s = try sandbox()
+        try s.run("note", "list")
+        try s.write("Notebooks/工作/外部新建.md", "x")
+
+        let stale = try s.run("note", "edit", "--title", "外部新建", "--no-sync", "--append", "y", "--json")
+        let synced = try s.run("note", "edit", "--title", "外部新建", "--append", "y", "--json")
+
+        #expect(stale.exitCode == 3, "\(stale)")
+        #expect(synced.exitCode == 0, "\(synced)")
+        #expect(try s.read("Notebooks/工作/外部新建.md") == "x\ny\n")
+    }
+
     @Test("Note 不存在：not_found（退出码 3）")
     func missingNote() throws {
         let s = try sandbox()
