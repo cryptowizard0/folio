@@ -20,7 +20,7 @@ public struct FolioCommand: ParsableCommand {
             // StatusCommand.self,
             // SyncCommand.self,
             NotebookCommand.self,
-            // NoteCommand.self,
+            NoteCommand.self,
             // SearchCommand.self,
             // BookCommand.self,
             // TrashCommand.self,
