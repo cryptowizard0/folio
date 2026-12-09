@@ -67,6 +67,13 @@ final class TestVault {
         vault = try Vault.open(at: root, indexURL: indexURL, clock: clock.vaultClock, downloads: iCloud)
     }
 
+    /// Another process on this Mac (the `folio` CLI, a second CLI run) using the same Vault folder: opened like the
+    /// CLI opens it, with its own index named `name`, the same clock and simulated iCloud state.
+    func openAnother(_ name: String) throws -> Vault {
+        try Vault.openExisting(
+            at: root, indexURL: base.appending(path: "\(name)/index.sqlite"), clock: clock.vaultClock, downloads: iCloud)
+    }
+
     /// The simulated iCloud state of this Vault's files (see `setNotDownloaded`, `setHasICloudConflicts`).
     var iCloud: ICloudDownloads {
         let notDownloaded = self.notDownloaded
@@ -140,4 +147,13 @@ final class TestVault {
             .filter { !$0.hasPrefix(".") }
             .sorted()
     }
+}
+
+/// Runs `body(0..<count)` on as many threads at once as the system allows; rethrows the first error thrown.
+func concurrently(_ count: Int, _ body: @Sendable (Int) throws -> Void) throws {
+    let errors = Mutex<[any Error]>([])
+    DispatchQueue.concurrentPerform(iterations: count) { i in
+        do { try body(i) } catch { errors.withLock { $0.append(error) } }
+    }
+    if let error = errors.withLock({ $0.first }) { throw error }
 }

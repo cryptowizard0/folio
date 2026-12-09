@@ -12,10 +12,10 @@ extension Vault {
             guard NotePath(id.path) != nil, FileManager.default.fileExists(atPath: layout.url(id.path).path) else {
                 throw VaultError.noteNotFound(id)
             }
-            var pins = try readPins()
-            pins.removeAll { $0 == id.path }
-            if pinned { pins.append(id.path) }
-            try writePins(pins)
+            try updatePins { pins in
+                pins.removeAll { $0 == id.path }
+                if pinned { pins.append(id.path) }
+            }
         }
     }
 
@@ -41,32 +41,42 @@ extension Vault {
     /// Keeps pins pointing at Notes that Folio moved: a Note `from` → `to`, or a whole folder (Notebook rename).
     /// Call inside `mutation`.
     func movePins(from oldPath: String, to newPath: String) throws {
-        let pins = try readPins()
-        let moved = pins.map { pin in
-            if pin == oldPath { return newPath }
-            if pin.hasPrefix(oldPath + "/") { return newPath + pin.dropFirst(oldPath.count) }
-            return pin
+        try updatePins { pins in
+            pins = pins.map { pin in
+                if pin == oldPath { return newPath }
+                if pin.hasPrefix(oldPath + "/") { return newPath + pin.dropFirst(oldPath.count) }
+                return pin
+            }
         }
-        if moved != pins { try writePins(moved) }
     }
 
     /// Drops the pins of a deleted Note, or of every Note under a deleted folder. Call inside `mutation`.
     func removePins(at path: String) throws {
-        let pins = try readPins()
-        let kept = pins.filter { $0 != path && !$0.hasPrefix(path + "/") }
-        if kept != pins { try writePins(kept) }
+        try updatePins { pins in pins.removeAll { $0 == path || $0.hasPrefix(path + "/") } }
     }
 
     private func readPins() throws -> [String] {
         let url = layout.url(Self.pinsPath)
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        // A damaged pins file (e.g. a half-synced edit) just means nothing is pinned.
-        return (try? JSONDecoder().decode([String].self, from: try files.read(url))) ?? []
+        return Self.decodePins(try files.read(url))
     }
 
-    private func writePins(_ pins: [String]) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
-        try files.write(try encoder.encode(pins), to: layout.url(Self.pinsPath))
+    /// Changes the pins in one coordinated read-modify-write of `pins.json`, so pins changed at the same time by
+    /// another process (Folio.app, the CLI) aren't lost. The file is only written if the pins changed.
+    private func updatePins(_ change: (inout [String]) -> Void) throws {
+        try files.update(layout.url(Self.pinsPath)) { data in
+            let before = data.map(Self.decodePins) ?? []
+            var pins = before
+            change(&pins)
+            guard pins != before else { return }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+            data = try encoder.encode(pins)
+        }
+    }
+
+    /// A damaged pins file (e.g. a half-synced edit) just means nothing is pinned.
+    private static func decodePins(_ data: Data) -> [String] {
+        (try? JSONDecoder().decode([String].self, from: data)) ?? []
     }
 }

@@ -53,8 +53,7 @@ extension Vault {
     public func restore(_ id: TrashItem.ID) throws -> String {
         try mutation.withLock {
             try ensureVaultIsPresent()
-            var manifest = try readTrashManifest()
-            guard let item = manifest.items.first(where: { $0.id == id }),
+            guard let item = try readTrashManifest().items.first(where: { $0.id == id }),
                   FileManager.default.fileExists(atPath: layout.url(item.trashPath).path)
             else { throw VaultError.trashItemNotFound(id) }
 
@@ -78,8 +77,7 @@ extension Vault {
 
             try files.move(layout.url(item.trashPath), to: layout.url(destination))
             try? files.remove(layout.url("\(VaultLayout.trash)/\(item.id)"))
-            manifest.items.removeAll { $0.id == id }
-            try writeTrashManifest(manifest)
+            try updateTrashManifest { $0.items.removeAll { $0.id == id } }
             try reindex(destination)
             return destination
         }
@@ -91,11 +89,14 @@ extension Vault {
     public func emptyTrash() throws {
         try mutation.withLock {
             let trash = layout.url(VaultLayout.trash)
+            var removed = Set<String>()
             for name in (try? FileManager.default.contentsOfDirectory(atPath: trash.path)) ?? []
             where name != (Self.trashManifestPath as NSString).lastPathComponent {
                 try files.remove(trash.appending(path: name))
+                removed.insert(name)
             }
-            try writeTrashManifest(TrashManifest())
+            // Only what was removed here: an item another process put in the Trash meanwhile stays listed.
+            try updateTrashManifest { $0.items.removeAll { removed.contains($0.id) } }
         }
     }
 
@@ -104,15 +105,14 @@ extension Vault {
     @discardableResult
     public func purgeExpiredTrash() throws -> [TrashItem] {
         try mutation.withLock {
-            var manifest = try readTrashManifest()
             let cutoff = clock.now().addingTimeInterval(-Self.trashRetention)
-            let expired = manifest.items.filter { $0.deletedAt < cutoff }
+            let expired = try readTrashManifest().items.filter { $0.deletedAt < cutoff }
             guard !expired.isEmpty else { return [] }
             for item in expired {
                 try files.remove(layout.url("\(VaultLayout.trash)/\(item.id)"))
             }
-            manifest.items.removeAll { $0.deletedAt < cutoff }
-            try writeTrashManifest(manifest)
+            let ids = Set(expired.map(\.id))
+            try updateTrashManifest { $0.items.removeAll { ids.contains($0.id) } }
             return expired
         }
     }
@@ -122,32 +122,40 @@ extension Vault {
     /// Moves a file or folder into a new item folder under `.Trash/` and records it in the manifest.
     /// Call inside `mutation`; the caller updates the index and pins.
     func moveToTrash(_ relativePath: String, kind: TrashItem.Kind) throws -> TrashItem {
-        var manifest = try readTrashManifest()
         let now = clock.now()
         let base = "\(clock.timestamp(.second, of: now)) \(TrashItem.name(of: relativePath, kind: kind))"
         let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: layout.url(VaultLayout.trash).path)) ?? [])
         let item = TrashItem(
-            id: Titles.unique(base, taken: existing.union(manifest.items.map(\.id))),
+            id: Titles.unique(base, taken: existing.union(try readTrashManifest().items.map(\.id))),
             kind: kind, originalPath: relativePath, deletedAt: now)
 
         try files.move(layout.url(relativePath), to: layout.url(item.trashPath))
-        manifest.items.append(item)
-        try writeTrashManifest(manifest)
+        try updateTrashManifest { $0.items.append(item) }
         return item
     }
 
     private func readTrashManifest() throws -> TrashManifest {
         let url = layout.url(Self.trashManifestPath)
         guard FileManager.default.fileExists(atPath: url.path) else { return TrashManifest() }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(TrashManifest.self, from: try files.read(url))
+        return try Self.decodeTrashManifest(files.read(url))
     }
 
-    private func writeTrashManifest(_ manifest: TrashManifest) throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try files.write(try encoder.encode(manifest), to: layout.url(Self.trashManifestPath))
+    /// Changes the manifest in one coordinated read-modify-write, so items another process (Folio.app, the CLI)
+    /// adds or removes at the same time aren't lost.
+    private func updateTrashManifest(_ change: (inout TrashManifest) -> Void) throws {
+        try files.update(layout.url(Self.trashManifestPath)) { data in
+            var manifest = try data.map(Self.decodeTrashManifest) ?? TrashManifest()
+            change(&manifest)
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            data = try encoder.encode(manifest)
+        }
+    }
+
+    private static func decodeTrashManifest(_ data: Data) throws -> TrashManifest {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(TrashManifest.self, from: data)
     }
 }
