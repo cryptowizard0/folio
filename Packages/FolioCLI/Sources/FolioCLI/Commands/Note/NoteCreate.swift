@@ -17,7 +17,7 @@ struct NoteCreate: ParsableCommand {
     @Option(help: ArgumentHelp("The Notebook to create it in. Default: Inbox (\(Notebook.inboxName)).", valueName: "name"))
     var notebook: String?
 
-    @Option(help: ArgumentHelp("The Note's Title. Default: an Untitled note named after the time.", valueName: "title"))
+    @Option(parsing: .unconditional, help: ArgumentHelp("The Note's Title. Default: an Untitled note named after the time.", valueName: "title"))
     var title: String?
 
     @OptionGroup var body: NoteBodyOptions

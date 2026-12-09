@@ -9,6 +9,7 @@ struct NoteCommand: ParsableCommand {
             NoteList.self,
             NoteGet.self,
             NoteCreate.self,
+            NoteEdit.self,
         ]
     )
 }

@@ -215,4 +215,57 @@ struct EditNoteTests {
 
         #expect(try t.read(id.path) == "---\nstatus: draft\n---\n终稿 正文")
     }
+
+    // MARK: - Line append and dry run (NoteEdit)
+
+    @Test("appendLine 让追加的文字单独起一行并以换行结尾，不管正文末尾有没有换行")
+    func appendingALine() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/甲.md", "- 早上")
+        try t.write("Notebooks/工作/乙.md", "- 早上\n")
+        try t.write("Notebooks/工作/空.md", "")
+
+        try t.vault.edit(NoteID(path: "Notebooks/工作/甲.md"), .appendLine("- 下午"))
+        try t.vault.edit(NoteID(path: "Notebooks/工作/乙.md"), .appendLine("- 下午\n"))
+        try t.vault.edit(NoteID(path: "Notebooks/工作/空.md"), .appendLine("- 下午"))
+
+        #expect(try t.read("Notebooks/工作/甲.md") == "- 早上\n- 下午\n")
+        #expect(try t.read("Notebooks/工作/乙.md") == "- 早上\n- 下午\n")
+        #expect(try t.read("Notebooks/工作/空.md") == "- 下午\n")
+    }
+
+    @Test("dryRun 返回编辑后的正文和 revision，但不写盘、不动修改时间")
+    func dryRunWritesNothing() throws {
+        let t = try TestVault()
+        let date = TestClock.date("2026-11-01 09:00:00")
+        try t.write("Notebooks/工作/周报.md", "---\ntags: [a]\n---\n进度：50%", modified: date)
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+
+        let preview = try t.vault.edit(id, .replace("50%", with: "80%", all: false), dryRun: true)
+
+        #expect(preview.body == "进度：80%")
+        #expect(preview.rawText == "---\ntags: [a]\n---\n进度：80%")
+        #expect(try t.read(id.path) == "---\ntags: [a]\n---\n进度：50%")
+        #expect(try t.vault.contents(of: id).note.modified == date)
+        let written = try t.vault.edit(id, .replace("50%", with: "80%", all: false))
+        #expect(preview.revision == written.revision)
+    }
+
+    @Test("dryRun 照样检查 revision、front matter 和替换原文，失败时报同样的错")
+    func dryRunReportsTheSameErrors() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/周报.md", "TODO a\nTODO b")
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+        let actual = try t.vault.contents(of: id).revision
+
+        #expect(throws: VaultError.revisionMismatch(id, expected: "stale", actual: actual)) {
+            try t.vault.edit(id, .write("x"), expectedRevision: "stale", dryRun: true)
+        }
+        #expect(throws: VaultError.replaceTextNotUnique(occurrences: 2)) {
+            try t.vault.edit(id, .replace("TODO", with: "DONE", all: false), dryRun: true)
+        }
+        #expect(throws: VaultError.bodyHasFrontMatter) {
+            try t.vault.edit(id, .write("---\ntags: [a]\n---\n"), dryRun: true)
+        }
+    }
 }

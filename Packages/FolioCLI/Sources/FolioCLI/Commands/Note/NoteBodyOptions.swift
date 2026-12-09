@@ -4,7 +4,7 @@ import Foundation
 /// `--body <text>` | `--body-stdin`: a whole Note body, given inline or read from standard input (which avoids the
 /// shell's quoting of backticks, `$` and quotes). Shared by `note create` and `note edit`.
 struct NoteBodyOptions: ParsableArguments {
-    @Option(help: ArgumentHelp("The whole body, as Markdown (no front matter).", valueName: "text"))
+    @Option(parsing: .unconditional, help: ArgumentHelp("The whole body, as Markdown (no front matter).", valueName: "text"))
     var body: String?
 
     @Flag(name: .customLong("body-stdin"), help: "Read the whole body from standard input.")
