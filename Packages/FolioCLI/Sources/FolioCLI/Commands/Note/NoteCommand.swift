@@ -11,6 +11,7 @@ struct NoteCommand: ParsableCommand {
             NoteCreate.self,
             NoteEdit.self,
             NoteRename.self,
+            NoteMove.self,
             NotePin.self,
             NoteUnpin.self,
         ]
