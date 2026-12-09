@@ -18,6 +18,7 @@ struct PlainTextEditor: NSViewRepresentable {
     var onScroll: ((_ line: Int, _ lineCount: Int) -> Void)?
     /// Called after a new `loadToken`'s text is in the text view (performance signposts).
     var onLoaded: () -> Void = {}
+    var theme: ProtoTheme = .native // PROTOTYPE
 
     func makeCoordinator() -> Coordinator {
         Coordinator(fontSize: fontSize)
@@ -38,10 +39,12 @@ struct PlainTextEditor: NSViewRepresentable {
         textView.isAutomaticTextReplacementEnabled = false
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.font = .systemFont(ofSize: fontSize)
-        textView.textColor = .textColor
+        coordinator.styler.theme = theme
+        textView.textColor = theme.text
         textView.typingAttributes = coordinator.styler.baseAttributes
-        textView.backgroundColor = .textBackgroundColor
-        textView.textContainerInset = NSSize(width: 16, height: 12)
+        textView.backgroundColor = theme.editorBackground ?? .textBackgroundColor
+        textView.insertionPointColor = theme.accent
+        textView.textContainerInset = NSSize(width: 20, height: 12)
         textView.minSize = .zero
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -56,7 +59,7 @@ struct PlainTextEditor: NSViewRepresentable {
         let scrollView = NSScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = .textBackgroundColor
+        scrollView.backgroundColor = theme.editorBackground ?? .textBackgroundColor
         scrollView.documentView = textView
         scrollView.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
@@ -75,6 +78,14 @@ struct PlainTextEditor: NSViewRepresentable {
         coordinator.onScroll = onScroll
         guard let textView = coordinator.textView else { return }
 
+        if coordinator.styler.theme != theme, let storage = textView.textStorage { // PROTOTYPE
+            coordinator.styler.theme = theme
+            textView.backgroundColor = theme.editorBackground ?? .textBackgroundColor
+            scrollView.backgroundColor = theme.editorBackground ?? .textBackgroundColor
+            textView.insertionPointColor = theme.accent
+            coordinator.styler.restyle(storage, fontSize: CGFloat(fontSize))
+            textView.typingAttributes = coordinator.styler.baseAttributes
+        }
         if coordinator.styler.fontSize != CGFloat(fontSize), let storage = textView.textStorage {
             coordinator.styler.restyle(storage, fontSize: CGFloat(fontSize))
             textView.typingAttributes = coordinator.styler.baseAttributes

@@ -8,6 +8,7 @@ import FolioEditor
 final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private var highlighter = MarkdownHighlighter()
     private(set) var fontSize: CGFloat
+    var theme: ProtoTheme = .native // PROTOTYPE
 
     init(fontSize: CGFloat) {
         self.fontSize = fontSize
@@ -15,7 +16,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// The attributes of plain body text; also the text view's typing attributes.
     var baseAttributes: [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: fontSize), .foregroundColor: NSColor.textColor]
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = theme.lineSpacing
+        return [.font: theme.bodyFont(size: fontSize), .foregroundColor: theme.text, .paragraphStyle: paragraph]
     }
 
     func textStorage(
@@ -62,17 +65,21 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             case 3: 1.15
             default: 1.0
             }
-            textStorage.addAttribute(.font, value: NSFont.systemFont(ofSize: fontSize * scale, weight: .bold), range: range)
+            textStorage.addAttribute(.font, value: theme.headingFont(size: fontSize * scale), range: range)
+            markLeading("#", in: range, of: textStorage)
         case .quote:
-            textStorage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range)
+            textStorage.addAttribute(.foregroundColor, value: theme.secondaryText, range: range)
+            markLeading(">", in: range, of: textStorage)
         case .listMarker:
-            textStorage.addAttribute(.foregroundColor, value: NSColor.systemOrange, range: range)
+            textStorage.addAttribute(.foregroundColor, value: theme.marker, range: range)
         case .codeFence:
-            textStorage.addAttributes([.font: monospaced, .foregroundColor: NSColor.tertiaryLabelColor], range: range)
+            textStorage.addAttributes([.font: monospaced, .foregroundColor: theme.marker], range: range)
         case .codeBlock:
-            textStorage.addAttributes([.font: monospaced, .foregroundColor: NSColor.systemBrown], range: range)
+            textStorage.addAttributes([.font: monospaced, .foregroundColor: theme.codeText,
+                                       .backgroundColor: theme.codeBackground], range: range)
         case .inlineCode:
-            textStorage.addAttributes([.font: monospaced, .foregroundColor: NSColor.systemPink], range: range)
+            textStorage.addAttributes([.font: monospaced, .foregroundColor: theme.codeText,
+                                       .backgroundColor: theme.codeBackground], range: range)
         case .strong:
             add(.bold, to: range, in: textStorage)
         case .emphasis:
@@ -80,12 +87,21 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         case .strikethrough:
             textStorage.addAttributes([
                 .strikethroughStyle: NSUnderlineStyle.single.rawValue,
-                .foregroundColor: NSColor.secondaryLabelColor,
+                .foregroundColor: theme.secondaryText,
             ], range: range)
         case .link:
-            textStorage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: range)
+            textStorage.addAttribute(.foregroundColor, value: theme.accent, range: range)
         case .linkTarget:
-            textStorage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range)
+            textStorage.addAttribute(.foregroundColor, value: theme.marker, range: range)
+        }
+    }
+
+    /// PROTOTYPE: greys out the leading `#…` / `>` marker of a heading or quote.
+    private func markLeading(_ char: Character, in range: NSRange, of textStorage: NSTextStorage) {
+        let text = textStorage.mutableString.substring(with: range)
+        let count = text.prefix { $0 == char || $0 == " " }.utf16.count
+        if count > 0 {
+            textStorage.addAttribute(.foregroundColor, value: theme.marker, range: NSRange(location: range.location, length: count))
         }
     }
 
@@ -96,7 +112,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Adds a font trait on top of whatever fonts the range already has (bold inside a heading, italic inside bold…).
     private func add(_ trait: NSFontDescriptor.SymbolicTraits, to range: NSRange, in textStorage: NSTextStorage) {
         textStorage.enumerateAttribute(.font, in: range) { value, subrange, _ in
-            let font = (value as? NSFont) ?? NSFont.systemFont(ofSize: fontSize)
+            let font = (value as? NSFont) ?? theme.bodyFont(size: fontSize)
             let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(trait))
             if let styled = NSFont(descriptor: descriptor, size: font.pointSize) {
                 textStorage.addAttribute(.font, value: styled, range: subrange)

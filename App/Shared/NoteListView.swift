@@ -45,7 +45,7 @@ struct NoteRow: View {
                 if note.isPinned {
                     Image(systemName: "pin.fill")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color(nsColor: ProtoThemeStore.shared.theme.pin)) // PROTOTYPE
                         .accessibilityLabel("已置顶")
                 }
                 Text(note.title)

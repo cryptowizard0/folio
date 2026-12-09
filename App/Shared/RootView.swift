@@ -23,6 +23,10 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 460)
+        // PROTOTYPE: theme accent, the variant switcher, and a scripted start for screenshots.
+        .tint(Color(nsColor: ProtoThemeStore.shared.theme.accent))
+        .overlay(alignment: .bottom) { ProtoSwitcher() }
+        .task(id: store.phase == .ready) { await protoStart() }
         .alert("出错了", isPresented: Binding(
             get: { store.errorMessage != nil },
             set: { if !$0 { store.errorMessage = nil } }
@@ -30,6 +34,26 @@ struct RootView: View {
             Button("好") { store.errorMessage = nil }
         } message: {
             Text(store.errorMessage ?? "")
+        }
+    }
+}
+
+extension RootView {
+    /// PROTOTYPE: appearance, window size, and the Note to open (FOLIO_PROTO_OPEN) in FOLIO_PROTO_MODE (default split).
+    @MainActor
+    func protoStart() async {
+        ProtoThemeStore.shared.applyAppearance()
+        let env = ProcessInfo.processInfo.environment
+        NSApp.windows.first { $0.isVisible }?.setFrame(NSRect(x: 60, y: 60, width: 1360, height: 820), display: true)
+        guard store.phase == .ready, let title = env["FOLIO_PROTO_OPEN"] else { return }
+        ViewMode.lastChosen = env["FOLIO_PROTO_MODE"].flatMap(ViewMode.init) ?? .split
+        for _ in 0..<50 {
+            if let note = store.notes.first(where: { $0.title == title }) {
+                store.select(note.id)
+                await ProtoSnapshot.runIfRequested()
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 }

@@ -9,6 +9,7 @@ struct NoteEditorView: View {
     @AppStorage(EditorPreferences.editorFontSizeKey) private var editorFontSize = EditorPreferences.defaultEditorFontSize
     @AppStorage(EditorPreferences.previewFontSizeKey) private var previewFontSize = EditorPreferences.defaultPreviewFontSize
     @FocusState private var titleFocused: Bool
+    @State private var themes = ProtoThemeStore.shared // PROTOTYPE
 
     var body: some View {
         @Bindable var store = store
@@ -17,14 +18,18 @@ struct NoteEditorView: View {
                 VStack(spacing: 0) {
                     TextField("标题", text: $store.titleDraft)
                         .textFieldStyle(.plain)
-                        .font(.title2.bold())
+                        .font(themes.theme.titleFont)
+                        .tracking(themes.theme.titleTracking)
+                        .foregroundStyle(Color(nsColor: themes.theme.text))
                         .focused($titleFocused)
                         .onSubmit { store.commitTitle() }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                    Divider()
+                        .padding(.horizontal, 24)
+                        .padding(.top, 18)
+                        .padding(.bottom, 10)
+                    Divider().opacity(themes.theme == .native ? 1 : 0.4)
                     content
                 }
+                .background(Color(nsColor: themes.theme.editorBackground ?? .textBackgroundColor))
                 .navigationTitle(note.notebook ?? "全部笔记")
                 .overlay { if store.openNoteIsDownloading { DownloadingNoteView() } }
                 .onChange(of: titleFocused) { _, focused in
@@ -65,6 +70,7 @@ struct NoteEditorView: View {
             preview.showSoon(store.body, of: note.id, vaultRoot: store.vaultURL)
         }
         .onChange(of: previewFontSize, initial: true) { _, size in preview.setFontSize(size) }
+        .onChange(of: themes.theme, initial: true) { _, theme in preview.setProtoCSS(theme.previewCSS) }
     }
 
     /// Editor and preview side by side; each view keeps its identity across mode switches.
@@ -79,7 +85,8 @@ struct NoteEditorView: View {
                     onEndEditing: { store.flush() },
                     onAttachImages: { await store.addAttachments($0) },
                     onScroll: store.viewMode == .split ? { preview.scrollToLine($0, lineCount: $1) } : nil,
-                    onLoaded: { if let note = store.openNote { Signposts.noteShown(note.id, in: "editor") } }
+                    onLoaded: { if let note = store.openNote { Signposts.noteShown(note.id, in: "editor") } },
+                    theme: themes.theme
                 )
                 .frame(maxWidth: .infinity)
             }

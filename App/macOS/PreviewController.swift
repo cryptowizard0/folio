@@ -22,6 +22,7 @@ final class PreviewController: NSObject, WKNavigationDelegate {
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     /// Re-applied when the page has to be reloaded (see `webViewWebContentProcessDidTerminate`).
     @ObservationIgnored private var fontSize: Double?
+    @ObservationIgnored private var protoCSS: String? // PROTOTYPE
 
     /// How long split mode waits after the last keystroke before refreshing.
     static let refreshDelay: Duration = .milliseconds(300)
@@ -44,6 +45,7 @@ final class PreviewController: NSObject, WKNavigationDelegate {
         webView.load(URLRequest(url: FolioFileSchemeHandler.pageURL))
         self.webView = webView
         if let fontSize { call("folio.setFontSize(size)", ["size": fontSize]) }
+        if let protoCSS { setProtoCSS(protoCSS) }
     }
 
     /// Shows `body` of the Note `id` now (opening a Note, switching to Preview or Split).
@@ -94,6 +96,13 @@ final class PreviewController: NSObject, WKNavigationDelegate {
         call("folio.render(html, base)", ["html": "", "base": FolioFileSchemeHandler.vaultURL(directory: "").absoluteString])
     }
 
+    /// PROTOTYPE: injects the theme's CSS overrides.
+    func setProtoCSS(_ css: String) {
+        protoCSS = css
+        guard webView != nil else { return }
+        call("let s = document.getElementById('proto-theme') || document.head.appendChild(document.createElement('style')); s.id = 'proto-theme'; s.textContent = css;", ["css": css])
+    }
+
     func setFontSize(_ size: Double) {
         fontSize = size
         guard webView != nil else { return } // applied when the web view is made
@@ -132,6 +141,7 @@ final class PreviewController: NSObject, WKNavigationDelegate {
         pendingCalls = [] // they were meant for the page that is gone
         webView.load(URLRequest(url: FolioFileSchemeHandler.pageURL))
         if let fontSize { call("folio.setFontSize(size)", ["size": fontSize]) }
+        if let protoCSS { setProtoCSS(protoCSS) }
         guard let (body, base) = rendered else { return }
         generation += 1
         let current = generation
