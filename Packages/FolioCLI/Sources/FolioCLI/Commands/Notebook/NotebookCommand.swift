@@ -7,6 +7,8 @@ struct NotebookCommand: ParsableCommand {
         abstract: "List and manage Notebooks.",
         subcommands: [
             NotebookList.self,
+            NotebookCreate.self,
+            NotebookRename.self,
         ]
     )
 }
