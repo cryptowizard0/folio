@@ -79,25 +79,28 @@ final class CLISandbox {
         process.arguments = arguments
         process.environment = environment
         process.currentDirectoryURL = directory ?? base
-        let output = Pipe(), errors = Pipe(), input = Pipe()
+        // stdin, stdout and stderr are files, not pipes: nothing to drain while it runs, so nothing can block
+        // (tests run in parallel and would starve reader threads).
+        let io = base.appending(path: "io-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: io, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: io) }
+        let files = ["stdin", "stdout", "stderr"].map { io.appending(path: $0) }
+        try Data((stdin ?? "").utf8).write(to: files[0])
+        for file in files.dropFirst() { try Data().write(to: file) }
+        let input = try FileHandle(forReadingFrom: files[0])
+        let output = try FileHandle(forWritingTo: files[1])
+        let errors = try FileHandle(forWritingTo: files[2])
+        defer { try? input.close(); try? output.close(); try? errors.close() }
+        process.standardInput = input
         process.standardOutput = output
         process.standardError = errors
-        process.standardInput = input
         try process.run()
-        // Drain both pipes while the process runs, so a large output can't fill a pipe and block it.
-        let group = DispatchGroup()
-        nonisolated(unsafe) var stdoutData = Data(), stderrData = Data()
-        DispatchQueue.global().async(group: group) { stdoutData = output.fileHandleForReading.readDataToEndOfFile() }
-        DispatchQueue.global().async(group: group) { stderrData = errors.fileHandleForReading.readDataToEndOfFile() }
-        if let stdin { input.fileHandleForWriting.write(Data(stdin.utf8)) }
-        try input.fileHandleForWriting.close()
         process.waitUntilExit()
-        group.wait()
         return CLIResult(
             arguments: arguments,
             exitCode: process.terminationStatus,
-            stdout: String(decoding: stdoutData, as: UTF8.self),
-            stderr: String(decoding: stderrData, as: UTF8.self))
+            stdout: String(decoding: try Data(contentsOf: files[1]), as: UTF8.self),
+            stderr: String(decoding: try Data(contentsOf: files[2]), as: UTF8.self))
     }
 
     // MARK: - Files
