@@ -17,8 +17,8 @@ public struct FolioCommand: ParsableCommand {
         subcommands: [
             InitCommand.self,
             ConfigCommand.self,
-            // StatusCommand.self,
-            // SyncCommand.self,
+            StatusCommand.self,
+            SyncCommand.self,
             NotebookCommand.self,
             NoteCommand.self,
             SearchCommand.self,
