@@ -14,11 +14,11 @@ extension Vault {
         return try mutation.withLock {
             let ext = Self.attachmentExtension(fileExtension)
             let stamp = clock.timestamp(.second)
-            var path: String
-            repeat {
-                path = "\(VaultLayout.attachments)/\(stamp)-\(Self.randomSuffix()).\(ext)"
-            } while FileManager.default.fileExists(atPath: layout.url(path).path)
-            try files.write(data, to: layout.url(path))
+            let path = try placingUniquely {
+                let path = "\(VaultLayout.attachments)/\(stamp)-\(Self.randomSuffix()).\(ext)"
+                try files.create(data, at: layout.url(path))
+                return path
+            }
             return RelativeLinks.relativePath(to: path, from: note.directory)
         }
     }

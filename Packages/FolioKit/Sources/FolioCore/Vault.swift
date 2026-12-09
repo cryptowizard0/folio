@@ -110,9 +110,25 @@ public final class Vault: Sendable {
     /// Writes `data` as a new Note file titled `title` in `directory` (a number suffix on a clash with a Title in
     /// its Notebook) and returns its path. Call inside `mutation`.
     func createNoteFile(in directory: String, title: String, data: Data) throws -> String {
-        let path = layout.notePath(directory: directory, title: Titles.unique(title, taken: try titles(inNotebookOf: directory)))
-        try files.write(data, to: layout.url(path))
-        return path
+        try placingUniquely {
+            let path = layout.notePath(directory: directory, title: Titles.unique(title, taken: try titles(inNotebookOf: directory)))
+            try files.create(data, at: layout.url(path))
+            return path
+        }
+    }
+
+    /// Runs `place` — which picks a free name and puts a file or folder there without replacing anything
+    /// (`CoordinatedFiles.create` / `move` / `copy`) — again whenever the name it picked was taken in the meantime
+    /// (by another process: Folio.app, a parallel `folio` run), so it picks the next free one. Call inside `mutation`.
+    func placingUniquely<T>(_ place: () throws -> T) throws -> T {
+        for _ in 0..<100 {
+            do {
+                return try place()
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                continue
+            }
+        }
+        return try place()
     }
 
     /// The Note's body: the file's text without any front matter (front matter is never shown or written by Folio).
@@ -145,10 +161,13 @@ public final class Vault: Sendable {
             guard let wanted = Titles.sanitize(title), wanted != current.title else {
                 return try withPin(index.note(at: id.path) ?? indexFile(at: id.path, text: readText(id)))
             }
-            let newTitle = Titles.unique(
-                wanted, taken: try titles(inNotebookOf: current.directory), excluding: current.title)
-            let newPath = layout.notePath(directory: current.directory, title: newTitle)
-            try files.move(layout.url(id.path), to: layout.url(newPath))
+            let newPath = try placingUniquely {
+                let newTitle = Titles.unique(
+                    wanted, taken: try titles(inNotebookOf: current.directory), excluding: current.title)
+                let newPath = layout.notePath(directory: current.directory, title: newTitle)
+                try files.move(layout.url(id.path), to: layout.url(newPath))
+                return newPath
+            }
             try index.remove(paths: [id.path])
             try movePins(from: id.path, to: newPath)
             return try withPin(indexFile(at: newPath, text: readText(NoteID(path: newPath))))

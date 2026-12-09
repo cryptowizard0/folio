@@ -27,9 +27,12 @@ extension Vault {
             let oldDirectory = layout.notebookPath(name)
             guard isDirectory(oldDirectory) else { throw VaultError.notebookNotFound(name) }
             guard let wanted = Titles.sanitize(newName), wanted != name else { return Notebook(name: name) }
-            let unique = Titles.unique(wanted, taken: try notebookNames(), excluding: name)
-            let newDirectory = layout.notebookPath(unique)
-            try files.move(layout.url(oldDirectory), to: layout.url(newDirectory))
+            let (unique, newDirectory) = try placingUniquely {
+                let unique = Titles.unique(wanted, taken: try notebookNames(), excluding: name)
+                let newDirectory = layout.notebookPath(unique)
+                try files.move(layout.url(oldDirectory), to: layout.url(newDirectory))
+                return (unique, newDirectory)
+            }
             try index.remove(paths: try index.notes(in: .notebook(name)).map(\.id.path))
             try indexNotes(under: newDirectory)
             try movePins(from: oldDirectory, to: newDirectory)

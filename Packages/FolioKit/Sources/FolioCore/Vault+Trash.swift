@@ -58,24 +58,28 @@ extension Vault {
             else { throw VaultError.trashItemNotFound(id) }
 
             // Where the item goes back to (a number suffix on a clash), and how it rejoins the index.
-            let destination: String
             let reindex: (String) throws -> Void
             switch item.kind {
-            case .note:
-                let original = NotePath(item.originalPath)
-                let directory = original?.directory ?? VaultLayout.notebooks
-                let title = Titles.unique(original?.title ?? item.name, taken: try titles(inNotebookOf: directory))
-                destination = layout.notePath(directory: directory, title: title)
-                reindex = { try self.indexMovedNote(at: $0) }
-            case .notebook:
-                destination = layout.notebookPath(Titles.unique(item.name, taken: try notebookNames()))
-                reindex = indexNotes(under:)
-            case .book:
-                destination = try restoredBookPath(for: item)
-                reindex = indexRestoredBook(at:)
+            case .note: reindex = { try self.indexMovedNote(at: $0) }
+            case .notebook: reindex = indexNotes(under:)
+            case .book: reindex = indexRestoredBook(at:)
             }
-
-            try files.move(layout.url(item.trashPath), to: layout.url(destination))
+            let destination = try placingUniquely {
+                let destination: String
+                switch item.kind {
+                case .note:
+                    let original = NotePath(item.originalPath)
+                    let directory = original?.directory ?? VaultLayout.notebooks
+                    let title = Titles.unique(original?.title ?? item.name, taken: try titles(inNotebookOf: directory))
+                    destination = layout.notePath(directory: directory, title: title)
+                case .notebook:
+                    destination = layout.notebookPath(Titles.unique(item.name, taken: try notebookNames()))
+                case .book:
+                    destination = try restoredBookPath(for: item)
+                }
+                try files.move(layout.url(item.trashPath), to: layout.url(destination))
+                return destination
+            }
             try? files.remove(layout.url("\(VaultLayout.trash)/\(item.id)"))
             try updateTrashManifest { $0.items.removeAll { $0.id == id } }
             try reindex(destination)
@@ -124,12 +128,14 @@ extension Vault {
     func moveToTrash(_ relativePath: String, kind: TrashItem.Kind) throws -> TrashItem {
         let now = clock.now()
         let base = "\(clock.timestamp(.second, of: now)) \(TrashItem.name(of: relativePath, kind: kind))"
-        let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: layout.url(VaultLayout.trash).path)) ?? [])
-        let item = TrashItem(
-            id: Titles.unique(base, taken: existing.union(try readTrashManifest().items.map(\.id))),
-            kind: kind, originalPath: relativePath, deletedAt: now)
-
-        try files.move(layout.url(relativePath), to: layout.url(item.trashPath))
+        let item = try placingUniquely {
+            let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: layout.url(VaultLayout.trash).path)) ?? [])
+            let item = TrashItem(
+                id: Titles.unique(base, taken: existing.union(try readTrashManifest().items.map(\.id))),
+                kind: kind, originalPath: relativePath, deletedAt: now)
+            try files.move(layout.url(relativePath), to: layout.url(item.trashPath))
+            return item
+        }
         try updateTrashManifest { $0.items.append(item) }
         return item
     }

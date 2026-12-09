@@ -175,9 +175,12 @@ extension Vault {
     func saveConflictCopy(_ text: String, of path: String) throws -> NoteID {
         guard let original = NotePath(path) else { throw VaultError.noteNotFound(NoteID(path: path)) }
         let base = "\(original.title) (\(Self.conflictPrefix) \(clock.timestamp(.minute)))"
-        let title = Titles.unique(base, taken: try titles(inNotebookOf: original.directory))
-        let copy = layout.notePath(directory: original.directory, title: title)
-        try files.write(Data(text.utf8), to: layout.url(copy))
+        let copy = try placingUniquely {
+            let title = Titles.unique(base, taken: try titles(inNotebookOf: original.directory))
+            let copy = layout.notePath(directory: original.directory, title: title)
+            try files.create(Data(text.utf8), at: layout.url(copy))
+            return copy
+        }
         try indexFile(at: copy, text: NoteText(text))
         return NoteID(path: copy)
     }

@@ -28,9 +28,12 @@ extension Vault {
             try ensureVaultIsPresent()
             try reconcileBooks() // a copy may have synced in from another device since the last reconcile
             if let existing = try index.indexedBook(id) { return .alreadyOnShelf(existing.book) }
-            let path = try uniqueBookPath(named: source.deletingPathExtension().lastPathComponent,
-                                          extension: source.pathExtension)
-            try files.copy(source, to: layout.url(path))
+            let path = try placingUniquely {
+                let path = try uniqueBookPath(named: source.deletingPathExtension().lastPathComponent,
+                                              extension: source.pathExtension)
+                try files.copy(source, to: layout.url(path))
+                return path
+            }
             return .added(try indexBook(at: path, id: id, format: format).book)
         }
     }
