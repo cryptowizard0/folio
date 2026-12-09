@@ -3,12 +3,22 @@
 //   LIBRARY_PATH="$(xcrun --show-sdk-path)/usr/lib" swift build --product FolioDevApp
 // The shipping app is built from project.yml (XcodeGen + xcodebuild). The binary built here is
 // unsandboxed and has no bundle ID: use it for compile checks only.
+//
+// Also provides the `folio` CLI for development (spec #16):
+//   LIBRARY_PATH="$(xcrun --show-sdk-path)/usr/lib" swift build --product folio
+// The CLI itself (and its tests) is the Packages/FolioCLI package; this is just its entry point.
 import PackageDescription
 
 let package = Package(
     name: "FolioDev",
     platforms: [.macOS(.v15)],
-    dependencies: [.package(path: "Packages/FolioKit")],
+    products: [
+        .executable(name: "folio", targets: ["FolioCLIMain"]),
+    ],
+    dependencies: [
+        .package(path: "Packages/FolioKit"),
+        .package(path: "Packages/FolioCLI"),
+    ],
     targets: [
         .executableTarget(
             name: "FolioDevApp",
@@ -33,6 +43,12 @@ let package = Package(
             name: "FolioPerf",
             dependencies: [.product(name: "FolioCore", package: "FolioKit")],
             path: "Tools/FolioPerf"
+        ),
+        // Spec #16: the `folio` CLI. Its code and tests are in Packages/FolioCLI.
+        .executableTarget(
+            name: "FolioCLIMain",
+            dependencies: [.product(name: "FolioCLI", package: "FolioCLI")],
+            path: "Tools/folio"
         ),
     ]
 )

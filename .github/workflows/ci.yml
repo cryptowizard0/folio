@@ -23,6 +23,15 @@ jobs:
           FOLIO_PERF: "1" # also run the 10,000-Note performance tests (docs/perf.md)
         run: swift test
 
+      # Black-box tests of the folio CLI (spec #16): they run the built binary in a temporary HOME and Vault.
+      - name: folio CLI tests
+        working-directory: Packages/FolioCLI
+        run: swift test
+
+      # The root package's `folio` product (dev builds without the app). Before the Xcode steps create build/ (#15).
+      - name: Build folio from the root package
+        run: swift build --product folio && .build/debug/folio --help > /dev/null
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
