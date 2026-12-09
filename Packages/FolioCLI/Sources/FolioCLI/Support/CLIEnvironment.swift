@@ -44,7 +44,7 @@ public struct CLIEnvironment: Sendable {
 
     /// The CLI's own index for the Vault at `root`: one per Vault folder (keyed by its resolved path).
     public func indexURL(for root: URL) -> URL {
-        let path = root.standardizedFileURL.resolvingSymlinksInPath().path(percentEncoded: false)
+        let path = root.standardizedFileURL.resolvingSymlinksInPath().path
         let key = SHA256.hash(data: Data(path.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         return indexDirectory.appending(path: "\(key).sqlite")
     }
@@ -52,7 +52,7 @@ public struct CLIEnvironment: Sendable {
     /// `path` as given on the command line or in the environment: `~` expanded, relative to the current directory.
     public func resolve(_ path: String) -> URL {
         var path = path
-        if path == "~" || path.hasPrefix("~/") { path = home.path(percentEncoded: false) + path.dropFirst() }
+        if path == "~" || path.hasPrefix("~/") { path = home.path + path.dropFirst() }
         let url = path.hasPrefix("/")
             ? URL(filePath: path, directoryHint: .isDirectory)
             : currentDirectory.appending(path: path, directoryHint: .isDirectory)
@@ -66,9 +66,9 @@ public struct CLIEnvironment: Sendable {
         let notDownloaded = simulatedPaths("FOLIO_TEST_ICLOUD_NOT_DOWNLOADED")
         let conflicts = simulatedPaths("FOLIO_TEST_ICLOUD_CONFLICTS")
         guard !notDownloaded.isEmpty || !conflicts.isEmpty else { return .system }
-        let rootPath = root.standardizedFileURL.path(percentEncoded: false)
+        let rootPath = root.standardizedFileURL.path
         let relative: @Sendable (URL) -> String = { url in
-            let path = url.standardizedFileURL.path(percentEncoded: false)
+            let path = url.standardizedFileURL.path
             guard path.hasPrefix(rootPath) else { return path }
             return String(path.dropFirst(rootPath.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         }
