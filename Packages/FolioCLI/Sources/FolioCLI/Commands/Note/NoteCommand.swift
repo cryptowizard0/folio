@@ -8,6 +8,13 @@ struct NoteCommand: ParsableCommand {
         subcommands: [
             NoteList.self,
             NoteGet.self,
+            NoteCreate.self,
+            NoteEdit.self,
+            NoteRename.self,
+            NoteMove.self,
+            NotePin.self,
+            NoteUnpin.self,
+            NoteDelete.self,
         ]
     )
 }

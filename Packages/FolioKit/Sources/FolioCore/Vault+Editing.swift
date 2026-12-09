@@ -40,14 +40,14 @@ extension Vault {
     /// Replaces the Note's whole body with `body`; the front matter on disk is kept. See `edit` for the rules.
     @discardableResult
     public func write(_ body: String, to id: NoteID, expectedRevision: String? = nil) throws -> NoteContents {
-        try edit(id, expectedRevision: expectedRevision) { _ in body }
+        try edit(id, .write(body), expectedRevision: expectedRevision)
     }
 
     /// Adds `text` to the end of the Note's body exactly as given (include any newline you want before or after
     /// it). See `edit` for the rules.
     @discardableResult
     public func append(_ text: String, to id: NoteID, expectedRevision: String? = nil) throws -> NoteContents {
-        try edit(id, expectedRevision: expectedRevision) { $0 + text }
+        try edit(id, .append(text), expectedRevision: expectedRevision)
     }
 
     /// Replaces `target` with `replacement` in the Note's body (never in its front matter). `target` must occur
@@ -57,27 +57,25 @@ extension Vault {
     public func replace(
         _ target: String, with replacement: String, in id: NoteID, all: Bool = false, expectedRevision: String? = nil
     ) throws -> NoteContents {
-        try edit(id, expectedRevision: expectedRevision) { body in
-            let occurrences = target.isEmpty ? 0 : body.ranges(of: target).count
-            guard occurrences > 0 else { throw VaultError.replaceTextNotFound }
-            guard all || occurrences == 1 else { throw VaultError.replaceTextNotUnique(occurrences: occurrences) }
-            return body.replacing(target, with: replacement)
-        }
+        try edit(id, .replace(target, with: replacement, all: all), expectedRevision: expectedRevision)
     }
 
-    /// The common path of `write`, `append` and `replace`. Inside one coordinated write of the Note's file:
-    /// checks `expectedRevision` (if given) against the file's bytes (`.revisionMismatch`), works out the new body
-    /// from the body on disk, refuses a body that starts with front matter (`.bodyHasFrontMatter`), and writes it
-    /// after the front matter on disk. Then updates the index. Never makes a Conflict copy: an external edit the
-    /// index hasn't seen yet is simply part of the body being edited (unlike `save`, whose text comes from an
-    /// editor that may not have seen it). Throws `.noteNotFound` / `.noteNotDownloaded` without writing.
-    private func edit(
-        _ id: NoteID, expectedRevision: String?, newBody: (String) throws -> String
+    /// Applies `change` to the Note's body. Inside one coordinated write of the Note's file: checks
+    /// `expectedRevision` (if given) against the file's bytes (`.revisionMismatch`), works out the new body from the
+    /// body on disk, refuses a body that starts with front matter (`.bodyHasFrontMatter`), and writes it after the
+    /// front matter on disk. Then updates the index. Never makes a Conflict copy: an external edit the index hasn't
+    /// seen yet is simply part of the body being edited (unlike `save`, whose text comes from an editor that may not
+    /// have seen it). Throws `.noteNotFound` / `.noteNotDownloaded` without writing.
+    ///
+    /// With `dryRun`, does every check and returns the contents the Note would have (its `revision` is the one the
+    /// write would produce; `modified` is unchanged), but writes nothing and leaves the index alone.
+    @discardableResult
+    public func edit(
+        _ id: NoteID, _ change: NoteEdit, expectedRevision: String? = nil, dryRun: Bool = false
     ) throws -> NoteContents {
         try mutation.withLock {
             let url = try readableNoteURL(id)
-            let text = try files.update(url) { data -> NoteText in
-                guard let current = data else { throw VaultError.noteNotFound(id) }
+            func edited(_ current: Data) throws -> NoteText {
                 if let expectedRevision {
                     let actual = Self.revision(of: current)
                     guard actual == expectedRevision else {
@@ -85,9 +83,19 @@ extension Vault {
                     }
                 }
                 let onDisk = NoteText(String(decoding: current, as: UTF8.self))
-                let body = try newBody(onDisk.body)
+                let body = try change.applied(to: onDisk.body)
                 try Self.checkHasNoFrontMatter(body)
-                let text = NoteText(frontMatter: onDisk.frontMatter, body: body)
+                return NoteText(frontMatter: onDisk.frontMatter, body: body)
+            }
+            if dryRun {
+                let (text, modified) = try files.reading(url) { url in
+                    (try edited(try Data(contentsOf: url)), try files.modificationDate(url))
+                }
+                return try withPin(contents(id, data: Data(text.text.utf8), modified: modified))
+            }
+            let text = try files.update(url) { data -> NoteText in
+                guard let current = data else { throw VaultError.noteNotFound(id) }
+                let text = try edited(current)
                 data = Data(text.text.utf8)
                 return text
             }
@@ -143,5 +151,37 @@ extension NoteContents {
 extension Vault {
     func withPin(_ contents: NoteContents) throws -> NoteContents {
         contents.withPin(try withPin(contents.note).isPinned)
+    }
+}
+
+/// One change to a Note's body, for `Vault.edit(_:_:expectedRevision:dryRun:)`.
+public enum NoteEdit: Sendable, Equatable {
+    /// Replace the whole body.
+    case write(String)
+    /// Add the text to the end exactly as given.
+    case append(String)
+    /// Add the text to the end on a line of its own: a newline goes before it unless the body is empty or already
+    /// ends with one, and after it unless it already ends with one.
+    case appendLine(String)
+    /// Replace `target` with `replacement`: it must occur exactly once (`.replaceTextNotFound`,
+    /// `.replaceTextNotUnique(occurrences:)`), or at least once with `all`, which replaces every occurrence.
+    case replace(String, with: String, all: Bool)
+
+    func applied(to body: String) throws -> String {
+        switch self {
+        case .write(let body):
+            return body
+        case .append(let text):
+            return body + text
+        case .appendLine(let text):
+            let before = body.isEmpty || body.hasSuffix("\n") ? "" : "\n"
+            let after = text.hasSuffix("\n") ? "" : "\n"
+            return body + before + text + after
+        case .replace(let target, let replacement, let all):
+            let occurrences = target.isEmpty ? 0 : body.ranges(of: target).count
+            guard occurrences > 0 else { throw VaultError.replaceTextNotFound }
+            guard all || occurrences == 1 else { throw VaultError.replaceTextNotUnique(occurrences: occurrences) }
+            return body.replacing(target, with: replacement)
+        }
     }
 }
