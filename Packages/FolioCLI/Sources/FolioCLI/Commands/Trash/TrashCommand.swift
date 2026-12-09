@@ -7,6 +7,7 @@ struct TrashCommand: ParsableCommand {
         abstract: "List and restore what's in the Trash.",
         subcommands: [
             TrashList.self,
+            TrashRestore.self,
         ]
     )
 }
