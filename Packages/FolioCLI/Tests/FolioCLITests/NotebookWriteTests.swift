@@ -117,4 +117,84 @@ struct NotebookWriteTests {
         #expect(empty.exitCode == 2, "\(empty)")
         #expect(s.exists("Notebooks/工作/周报.md"))
     }
+
+    // MARK: delete
+
+    @Test("notebook delete 把 Notebook 连同其中全部 Note 作为一个条目移入 Trash")
+    func delete() throws {
+        let s = try CLISandbox()
+        try s.write("Notebooks/工作/周报.md", "本周")
+        try s.write("Notebooks/工作/2026/计划.md", "计划")
+        try s.write("Notebooks/收件箱/想法.md", "x")
+        try s.run("note", "list") // the index knows the Notes
+
+        let r = try s.run("notebook", "delete", "工作", "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        let j = try r.json()
+        #expect(j["dryRun"] == false)
+        #expect(j["notebook"] == "工作")
+        #expect(j["notes"].array.map { $0["id"].string } == ["Notebooks/工作/2026/计划.md", "Notebooks/工作/周报.md"])
+        #expect(j["trashItem"]["kind"] == "notebook")
+        #expect(j["trashItem"]["originalPath"] == "Notebooks/工作")
+        #expect(!s.exists("Notebooks/工作"))
+        let trashID = try #require(j["trashItem"]["id"].string)
+        #expect(try s.read(".Trash/\(trashID)/工作/周报.md") == "本周")
+        let trash = try s.run("trash", "list", "--json")
+        #expect(try trash.json()["items"].array.map { $0["id"].string } == [trashID], "\(trash)")
+        let notes = try s.run("note", "list", "--no-sync", "--json")
+        #expect(try notes.json()["notes"].array.map { $0["title"].string } == ["想法"], "\(notes)")
+    }
+
+    @Test("notebook delete --dry-run 列出将移入 Trash 的 Note，但不改动任何文件")
+    func deleteDryRun() throws {
+        let s = try CLISandbox()
+        try s.write("Notebooks/工作/周报.md", "本周")
+        try s.write("Notebooks/工作/2026/计划.md", "计划")
+        let before = s.contents(of: s.vault)
+
+        let r = try s.run("notebook", "delete", "工作", "--dry-run", "--json")
+        let human = try s.run("notebook", "delete", "工作", "--dry-run")
+
+        #expect(r.exitCode == 0, "\(r)")
+        let j = try r.json()
+        #expect(j["dryRun"] == true)
+        #expect(j["notebook"] == "工作")
+        #expect(j["notes"].array.map { $0["id"].string } == ["Notebooks/工作/2026/计划.md", "Notebooks/工作/周报.md"])
+        #expect(j["trashItem"] == .null)
+        #expect(human.exitCode == 0, "\(human)")
+        #expect(human.stdout.contains("Notebooks/工作/周报.md"))
+        #expect(s.contents(of: s.vault) == before)
+    }
+
+    @Test("notebook delete Inbox 返回 protected（退出码 8），--dry-run 也一样，Inbox 原样保留")
+    func deleteInboxIsProtected() throws {
+        let s = try CLISandbox()
+        try s.write("Notebooks/收件箱/想法.md", "x")
+
+        let r = try s.run("notebook", "delete", "收件箱", "--json")
+        let dryRun = try s.run("notebook", "delete", "收件箱", "--dry-run", "--json")
+        let human = try s.run("notebook", "delete", "收件箱")
+
+        #expect(r.exitCode == 8, "\(r)")
+        #expect(r.errorCode == "protected")
+        #expect(dryRun.exitCode == 8, "\(dryRun)")
+        #expect(dryRun.errorCode == "protected")
+        #expect(human.exitCode == 8)
+        #expect(human.stderr.hasPrefix("error: "), "\(human)")
+        #expect(s.exists("Notebooks/收件箱/想法.md"))
+        #expect(try s.run("trash", "list", "--json").json()["items"].count == 0)
+    }
+
+    @Test("notebook delete 不存在的 Notebook 报 not_found（退出码 3），--dry-run 也一样")
+    func deleteMissing() throws {
+        let s = try CLISandbox()
+
+        let r = try s.run("notebook", "delete", "没有", "--json")
+        let dryRun = try s.run("notebook", "delete", "没有", "--dry-run", "--json")
+
+        #expect(r.exitCode == 3, "\(r)")
+        #expect(r.errorCode == "not_found")
+        #expect(dryRun.exitCode == 3, "\(dryRun)")
+    }
 }

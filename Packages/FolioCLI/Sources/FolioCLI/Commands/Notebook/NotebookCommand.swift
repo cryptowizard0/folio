@@ -9,6 +9,7 @@ struct NotebookCommand: ParsableCommand {
             NotebookList.self,
             NotebookCreate.self,
             NotebookRename.self,
+            NotebookDelete.self,
         ]
     )
 }
