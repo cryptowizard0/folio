@@ -11,6 +11,7 @@
 ## Consequences
 
 - `Folio.app` 继续保留 App Sandbox；`folio` 目标不附带 sandbox entitlement，可以接受任意路径参数（如 `--vault`、导入 **Book**、添加 **Attachment**）。
+- macOS 默认的 APFS 不区分大小写，`Contents/MacOS/Folio` 和 `Contents/MacOS/folio` 会是同一个文件，所以 App 自己的可执行文件改名为 `FolioApp`（`EXECUTABLE_NAME`）；菜单栏、Dock、Finder 里显示的名字仍是 Folio。
 - CLI 首次在某个 **Vault** 上执行全局查询时会独立建立一次索引；单点读写命令只做局部索引更新，不扫全盘。CLI 对账时只上报未解决的 iCloud 冲突状态，不主动解决 `NSFileVersion` 冲突，避免与 `Folio.app` 各自生成重复的 **Conflict copy**。
 - 因为跨进程并发成为常态，`NoteIndex` 必须配置 SQLite `busyMode` 且不对 `SQLITE_BUSY` 触发删库重建；`.folio/pins.json`、`.Trash/manifest.json`、`.folio/books/<id>.json` 以及带 `--if-match` 校验的 **Note** 写入需在单次 `NSFileCoordinator` 写协调块内原子完成；CLI 写入不走依赖旧索引 mtime 的 `keepUnreconciledExternalEdit`，新建文件需采用防覆盖原子落位以防多进程同名静默覆盖。
 - CLI 无法直接读取沙盒内 `UserDefaults` 的 **Vault** 书签，由 `folio setup`（`Folio.app` 设置页提供一键复制命令）将路径写入 `~/.config/folio/config.json`，并通过软链同步安装 CLI 与各 Agent 目录下的 Skill，保证升级 `Folio.app` 后始终同版本。
