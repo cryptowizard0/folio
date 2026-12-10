@@ -43,24 +43,28 @@ public enum CLI {
             try command.run()
             exit(0)
         } catch {
-            if let failure = CLIError(error) {
-                output.report(failure)
-                exit(failure.code.exitCode)
+            guard let failure = failure(for: error) else {
+                FolioCommand.exit(withError: error) // --help, --version (printed on stdout), or an ExitCode
             }
-            if let code = error as? ExitCode { exit(code.rawValue) }
-            switch FolioCommand.exitCode(for: error) {
-            case .success:
-                FolioCommand.exit(withError: error) // --help, --version: printed on stdout
-            case .validationFailure:
-                let failure = CLIError(
-                    .invalidArguments, FolioCommand.message(for: error), hint: usageHint(FolioCommand.fullMessage(for: error)))
-                output.report(failure)
-                exit(failure.code.exitCode)
-            default:
-                let failure = CLIError(.internalError, String(describing: error))
-                output.report(failure)
-                exit(failure.code.exitCode)
-            }
+            output.report(failure)
+            exit(failure.code.exitCode)
+        }
+    }
+
+    /// The failure `main` reports for `error`: the Vault's and the file system's errors by their mapping,
+    /// ArgumentParser's parse and validation errors as `invalid_arguments`, anything else as `internal_error`.
+    /// `nil` for what isn't a failure to report: `--help`, `--version` or an `ExitCode`.
+    static func failure(for error: any Error) -> CLIError? {
+        if let failure = CLIError(error) { return failure }
+        if error is ExitCode { return nil }
+        switch FolioCommand.exitCode(for: error) {
+        case .success:
+            return nil
+        case .validationFailure:
+            return CLIError(
+                .invalidArguments, FolioCommand.message(for: error), hint: usageHint(FolioCommand.fullMessage(for: error)))
+        default:
+            return CLIError(.internalError, String(describing: error))
         }
     }
 
