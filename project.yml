@@ -50,7 +50,7 @@ targets:
       path: Config/Info.plist
       properties:
         CFBundleDisplayName: Folio
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: "0.0.1"
         CFBundleVersion: "1"
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: ""
