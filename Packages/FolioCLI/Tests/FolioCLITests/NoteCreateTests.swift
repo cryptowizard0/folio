@@ -78,6 +78,22 @@ struct NoteCreateTests {
         #expect(!s.exists("Notebooks/不存在"))
     }
 
+    @Test("--notebook 是 ..、../.. 或带 / 的路径：not_found（退出码 3），不会写到 Notebooks/ 之外")
+    func notebookNameCantEscapeTheVault() throws {
+        let s = try CLISandbox()
+
+        for name in ["..", "../..", "../Books", "收件箱/.."] {
+            let r = try s.run("note", "create", "--notebook", name, "--title", "逃逸", "--json")
+
+            #expect(r.exitCode == 3, "\(r)")
+            #expect(r.errorCode == "not_found")
+        }
+        #expect(!s.exists("逃逸.md"))
+        #expect(!s.exists("Notebooks/逃逸.md"))
+        #expect(!s.exists("Books/逃逸.md"))
+        #expect(!FileManager.default.fileExists(atPath: s.vault.deletingLastPathComponent().appending(path: "逃逸.md").path))
+    }
+
     @Test("--body 与 --body-stdin 同用是参数错误")
     func bodyAndStdinTogether() throws {
         let s = try CLISandbox()

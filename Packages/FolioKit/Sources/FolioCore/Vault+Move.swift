@@ -38,10 +38,9 @@ extension Vault {
         let id = NoteID(path: current.path)
         var path = current.path
         if current.notebook != notebook {
-            let directory = layout.notebookPath(notebook)
-            guard isDirectory(directory) || notebook == VaultLayout.inboxName else {
-                throw VaultError.notebookNotFound(notebook)
-            }
+            guard let directory = notebookDirectory(notebook)
+                ?? (notebook == VaultLayout.inboxName ? layout.notebookPath(notebook) : nil)
+            else { throw VaultError.notebookNotFound(notebook) }
             let title = Titles.unique(current.title, taken: try titles(inNotebookOf: directory))
             path = layout.notePath(directory: directory, title: title)
         }
@@ -70,13 +69,14 @@ extension Vault {
         try files.write(Data(rebased.text.utf8), to: url, modificationDate: Date(timeIntervalSince1970: state.modified))
     }
 
-    /// The Vault-relative directory of `notebook`; re-creates Inbox, throws if any other Notebook is missing.
+    /// The Vault-relative directory of `notebook`; re-creates Inbox, throws `.notebookNotFound` if any other
+    /// Notebook is missing (or `notebook` can't name one at all, such as `..`).
     /// Throws `.vaultMissing` if the whole Vault is gone. Call inside `mutation`.
     func existingNotebookDirectory(_ notebook: String) throws -> String {
         try ensureVaultIsPresent()
-        let directory = layout.notebookPath(notebook)
-        if isDirectory(directory) { return directory }
+        if let directory = notebookDirectory(notebook) { return directory }
         guard notebook == VaultLayout.inboxName else { throw VaultError.notebookNotFound(notebook) }
+        let directory = layout.notebookPath(notebook)
         try files.createDirectory(layout.url(directory))
         return directory
     }

@@ -18,8 +18,7 @@ extension Vault {
             }
             return id
         case .title(let title, let notebook?):
-            let directory = layout.notebookPath(notebook)
-            guard isDirectory(directory) else { throw VaultError.notebookNotFound(notebook) }
+            guard let directory = notebookDirectory(notebook) else { throw VaultError.notebookNotFound(notebook) }
             return try single(title, notebook: notebook, among: noteFiles(under: directory))
         case .title(let title, nil):
             return try single(title, notebook: nil, among: index.notes(in: .allNotes).map(\.id.path))

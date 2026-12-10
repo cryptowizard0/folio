@@ -29,8 +29,7 @@ extension Vault {
     public func deleteNotebook(_ name: String) throws -> TrashItem {
         try mutation.withLock {
             guard name != VaultLayout.inboxName else { throw VaultError.inboxIsProtected }
-            let directory = layout.notebookPath(name)
-            guard isDirectory(directory) else { throw VaultError.notebookNotFound(name) }
+            guard let directory = notebookDirectory(name) else { throw VaultError.notebookNotFound(name) }
             let item = try moveToTrash(directory, kind: .notebook)
             try index.remove(paths: try index.notes(in: .notebook(name)).map(\.id.path))
             try removePins(at: directory)

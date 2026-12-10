@@ -24,6 +24,13 @@ struct VaultLayout: Sendable {
         "\(Self.notebooks)/\(name)"
     }
 
+    /// Whether `name` can name a Notebook at all: one visible folder directly under `Notebooks/`. Rules out an
+    /// empty name, `/` (a nested or escaping path such as `../..`) and hidden names (`.`, `..`, `.folio`…), so a
+    /// Notebook name can never reach outside `Notebooks/`.
+    static func isNotebookName(_ name: String) -> Bool {
+        !name.isEmpty && !name.contains("/") && !name.hasPrefix(".")
+    }
+
     /// Builds the relative path of a Note file in `directory` (a Vault-relative directory path).
     func notePath(directory: String, title: String) -> String {
         "\(directory)/\(title).\(Self.noteExtension)"
