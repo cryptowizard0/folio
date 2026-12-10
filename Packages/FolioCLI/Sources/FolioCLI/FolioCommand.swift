@@ -39,7 +39,7 @@ public enum CLI {
         // Known before parsing, so even a parse error is reported as JSON.
         let output = Output(json: arguments.prefix { $0 != "--" }.contains("--json"))
         do {
-            var command = try FolioCommand.parseAsRoot(arguments)
+            var command = try FolioCommand.parseAsRoot(joiningDashedValues(arguments))
             try command.run()
             exit(0)
         } catch {
@@ -62,6 +62,23 @@ public enum CLI {
                 exit(failure.code.exitCode)
             }
         }
+    }
+
+    /// Joins `--option` and a following value that starts with `---` (a Markdown thematic break, say) into
+    /// `--option=---…`. ArgumentParser rejects any argument starting with `---` as an invalid option before it
+    /// knows the previous one takes a value, even with `parsing: .unconditional`; no folio option starts with `---`,
+    /// so such an argument can only be a value. Values starting with `-` or `--` already work.
+    static func joiningDashedValues(_ arguments: [String]) -> [String] {
+        var joined: [String] = []
+        for argument in arguments {
+            if argument.hasPrefix("---"), let option = joined.last, option.hasPrefix("--"), option.count > 2,
+               !option.contains("="), !joined.contains("--") {
+                joined[joined.count - 1] = "\(option)=\(argument)"
+            } else {
+                joined.append(argument)
+            }
+        }
+        return joined
     }
 
     /// ArgumentParser's "See 'folio … --help' for more information." line, if any.

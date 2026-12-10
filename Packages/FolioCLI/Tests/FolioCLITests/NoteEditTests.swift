@@ -73,7 +73,24 @@ struct NoteEditTests {
 
         #expect(r.exitCode == 2, "\(r)")
         #expect(r.errorCode == "invalid_arguments")
+        #expect(try r.errorJSON()["error"]["message"].string?.contains("front matter") == true, "\(r)")
         #expect(try s.read(Self.id) == "# 周报\n\n- 写 CLI\n")
+    }
+
+    @Test("以 --- 或 -- 开头的文本照常当作 --body、--append、--replace、--with 的值（如 Markdown 分隔线）")
+    func valuesThatLookLikeOptions() throws {
+        let s = try sandbox("正文\n")
+
+        let body = try s.run("note", "edit", Self.id, "--body", "--- 分隔线上方\n", "--json")
+        let append = try s.run("note", "edit", Self.id, "--append", "---", "--json")
+        let replace = try s.run("note", "edit", Self.id, "--replace", "--- 分隔线上方", "--with", "-- 引言", "--json")
+        let equals = try s.run("note", "edit", Self.id, "--append=--- 结尾", "--json")
+
+        #expect(body.exitCode == 0, "\(body)")
+        #expect(append.exitCode == 0, "\(append)")
+        #expect(replace.exitCode == 0, "\(replace)")
+        #expect(equals.exitCode == 0, "\(equals)")
+        #expect(try s.read(Self.id) == "-- 引言\n---\n--- 结尾\n")
     }
 
     // MARK: - Replace
