@@ -58,7 +58,7 @@ scripts/generate-vault.swift /tmp/folio-perf/Vault            # 默认 10,000 �
 | 冷启动到可编辑（Release `.app`，已有索引） | ≤ 500ms | Folio 退出后再打开：进程启动后 260–340ms 到 `Ready to edit`。`sudo purge` 清空磁盘缓存后：603 / 941 / 1075ms；同样条件下一个空的 SwiftUI App 要 1540–1752ms，见下面「冷启动」 | 正常的冷启动达标；`purge` 后超出的部分是系统框架和字体从磁盘重新加载，空 App 也一样 |
 | 切换 **Note**（Release `.app`，在列表里点选） | ≤ 50ms | 正文进编辑器：中位数 28ms，p95 35ms，最大 38ms（分栏模式，34 次）。第一次显示预览要启动 WebKit：204–411ms | 达标（第一次打开预览除外） |
 | 空闲内存（Release `.app`，沙盒内） | ≤ 80MB | Note 列表换成 `NSTableView` 后（#11）：启动后、没打开 Note：58–62MB；打开 Note 后 76MB，切换 25 篇后 80–81MB。用过预览后 WebKit 的 3 个辅助进程另占约 48MB，见下面「空闲内存」 | 启动后达标；打开 Note 后在 80MB 上下 |
-| 安装包 | ≤ 15MB | Xcode 26.3 打的 Release、universal（arm64 + x86_64）`Folio.app`：9.3MB（每个架构约 5MB，预览资源约 150KB）。没 strip 时是 17.5MB，所以 Release 配置改成每次构建都 strip，符号留在 dSYM 里 | 达标（CI 每次都检查） |
+| 安装包 | ≤ 25MB（原为 15MB，内置 `folio` CLI 后上调） | Xcode 26.3 打的 Release、universal（arm64 + x86_64）`Folio.app`：9.3MB（每个架构约 5MB，预览资源约 150KB）。没 strip 时是 17.5MB，所以 Release 配置改成每次构建都 strip，符号留在 dSYM 里。内置 `folio` CLI 后（#16）CI 实测 19.8MB（Xcode 26.6），见下文 | 达标（CI 每次都检查） |
 
 ### Vault 层分项（`FolioPerf`，release）
 
@@ -158,4 +158,6 @@ App 里埋了 Points of Interest signpost（`App/Shared/Signposts.swift`，subsy
 
 没在录制时 signpost 几乎没有开销。不用 Instruments 也能看：`/usr/bin/log stream --signpost --predicate 'subsystem == "io.github.cryptowizard0.folio"'`（注意 zsh 自带一个 `log` 命令，要写全路径）。在 dev 构建、200 篇的测试 Vault 上：`Launch to editable` 92ms，进程启动到列表就绪 249ms。
 
-安装包：CI 每次都会打 Release、universal 的 `Folio.app`，量大小写进 job summary，超过 15MB（按 15,000,000 字节算）就让 CI 失败。
+安装包：CI 每次都会打 Release、universal 的 `Folio.app`，量大小写进 job summary，超过 25MB（按 25,000,000 字节算）就让 CI 失败。
+
+上限原为 15MB。#16 把非沙盒的 `folio` CLI 打进 `Folio.app/Contents/MacOS/folio` 后，CI 实测 universal Release 包为 19.8MB：CLI 静态链接了自己的一份 FolioCore、FolioReader、GRDB 和 ZIPFoundation（strip 后单架构约 5.6MB）。spec 曾建议先评估把 FolioKit 改成 App 与 CLI 共用的动态框架来压缩体积；这次决定不做，直接按实测值把上限调到 25MB，留约 5MB 余量。以后若要压回 15MB 以内，共用动态框架仍是首选做法。

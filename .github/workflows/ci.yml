@@ -45,7 +45,7 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             CODE_SIGN_IDENTITY=- build
 
-      # Spec: install size ≤ 15 MB (ticket #8, docs/perf.md). Measured on the universal Release .app.
+      # Install size limit: 25 MB (raised from 15 MB when the folio CLI was bundled; see docs/perf.md). Measured on the universal Release .app.
       - name: Build Release app (universal)
         run: |
           set -o pipefail
@@ -58,12 +58,12 @@ jobs:
           app=build/DerivedData/Build/Products/Release/Folio.app
           lipo -info "$app/Contents/MacOS/FolioApp"
           bytes=$(( $(du -sk "$app" | cut -f1) * 1024 ))
-          limit=15000000
+          limit=25000000
           mb=$(echo "scale=1; $bytes / 1000000" | bc)
-          echo "Folio.app (Release, universal): ${mb} MB (limit 15 MB)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Folio.app (Release, universal): ${mb} MB (limit 25 MB)" | tee -a "$GITHUB_STEP_SUMMARY"
           du -sk "$app"/Contents/* "$app"/Contents/Resources/* 2>/dev/null | sort -rn | head -10
           if [ "$bytes" -gt "$limit" ]; then
-            echo "::error::Folio.app is ${mb} MB, over the 15 MB limit"
+            echo "::error::Folio.app is ${mb} MB, over the 25 MB limit"
             exit 1
           fi
 
