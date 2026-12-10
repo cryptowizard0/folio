@@ -31,7 +31,7 @@ targets:
       - package: FolioKit
         products: [FolioCore, FolioEditor, FolioReader]
       # The unsandboxed `folio` CLI (spec #16, ADR 0002) → Folio.app/Contents/MacOS/folio.
-      - target: folio
+      - target: FolioCLIMain
         embed: true
         copy:
           destination: executables
@@ -80,7 +80,10 @@ targets:
   # The `folio` command-line tool, embedded in Folio.app (above). No entitlements file, so no App Sandbox: it takes
   # any path (--vault, Book import, Attachments) and keeps its own index (ADR 0002). All its code is the FolioCLI
   # package; Tools/folio/main.swift is the one-line entry point the root SwiftPM package uses too.
-  folio:
+  # The target is not called "folio": Xcode puts each target's intermediates in Folio.build/<config>/<target>.build,
+  # and on a case-insensitive volume folio.build is the app's Folio.build, so this target compiled the app's
+  # generated sources. Only the product is named folio; the module is FolioCLIMain, as in the root package.
+  FolioCLIMain:
     type: tool
     platform: macOS
     sources:
@@ -91,6 +94,9 @@ targets:
     settings:
       base:
         PRODUCT_NAME: folio
+        # Not "folio" (the default, from PRODUCT_NAME): Xcode writes both targets' modules to Build/Products/<config>,
+        # where folio.swiftmodule and the app's Folio.swiftmodule would be the same file.
+        PRODUCT_MODULE_NAME: FolioCLIMain
         PRODUCT_BUNDLE_IDENTIFIER: io.github.cryptowizard0.folio.cli
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
