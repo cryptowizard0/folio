@@ -33,10 +33,11 @@ struct SharedIndexTests {
         let url = t.indexURL.deletingLastPathComponent().appending(path: "locked/index.sqlite")
         let other = try SQLiteConnection(url)
         try other.execute("PRAGMA journal_mode = WAL; CREATE TABLE marker (x); BEGIN EXCLUSIVE")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 1) { try? other.execute("COMMIT") }
+        let commit = other.execute("COMMIT", after: 1)
 
         let vault = try Vault.openExisting(at: t.root, indexURL: url, clock: t.clock.vaultClock)
         try vault.reconcile()
+        try commit.wait()
 
         #expect(try other.tableExists("marker"))
         #expect(try other.tableExists("note"))
@@ -77,6 +78,38 @@ private final class SQLiteConnection: @unchecked Sendable {
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
             throw NSError(domain: "sqlite", code: Int(sqlite3_errcode(db)),
                           userInfo: [NSLocalizedDescriptionKey: String(cString: sqlite3_errmsg(db))])
+        }
+    }
+
+    /// Runs `sql` `delay` seconds from now on a thread of its own, the way another process would, whatever this
+    /// process is busy with. Not a GCD block: when GCD's threads are taken by higher-priority CPU-bound work (CI
+    /// runs the 10,000-Note performance suite alongside), a default-QoS block can start seconds late, which kept
+    /// the lock past the opener's busy timeout.
+    func execute(_ sql: String, after delay: TimeInterval) -> Pending {
+        let pending = Pending()
+        let thread = Thread { [self] in
+            Thread.sleep(forTimeInterval: delay)
+            pending.finish(Result { try execute(sql) })
+        }
+        thread.qualityOfService = .userInteractive
+        thread.start()
+        return pending
+    }
+
+    /// The outcome of `execute(_:after:)`.
+    final class Pending: @unchecked Sendable {
+        private let done = DispatchSemaphore(value: 0)
+        private var result: Result<Void, any Error>?
+
+        fileprivate func finish(_ result: Result<Void, any Error>) {
+            self.result = result
+            done.signal()
+        }
+
+        /// Waits for the statement to have run, and rethrows its error.
+        func wait() throws {
+            done.wait()
+            try result?.get()
         }
     }
 

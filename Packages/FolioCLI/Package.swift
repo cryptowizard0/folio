@@ -30,6 +30,7 @@ let package = Package(
         .executableTarget(name: "folio", dependencies: ["FolioCLI"]),
         .testTarget(name: "FolioCLITests", dependencies: [
             "folio", // built before the tests, which run it as a subprocess
+            "FolioCLI", // for the few checks of the entry point's error mapping that no command can trigger
             .product(name: "FolioCore", package: "FolioKit"), // for tests that play Folio.app next to the CLI
         ]),
     ]

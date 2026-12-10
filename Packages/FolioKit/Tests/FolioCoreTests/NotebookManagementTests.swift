@@ -50,4 +50,34 @@ struct NotebookManagementTests {
         #expect(throws: VaultError.inboxIsProtected) { try t.vault.renameNotebook("收件箱", to: "别的") }
         #expect(t.isDirectory("Notebooks/收件箱"))
     }
+
+    @Test("Notebook 名字只能指向 Notebooks/ 下的一个一级文件夹：..、/、空名和隐藏名一律当作找不到，不会读写 Notebooks/ 之外")
+    func notebookNamesNeverLeaveTheNotebooksFolder() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/周报.md", "x")
+        try t.write("Notebooks/工作/子/深处.md", "y")
+        try t.mkdir("Notebooks/.隐藏")
+        try t.vault.reconcile()
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+
+        for name in ["..", "../..", ".", "", "工作/子", "../Books", ".隐藏", "工作/.."] {
+            let notFound = VaultError.notebookNotFound(name)
+            #expect(throws: notFound) { try t.vault.move(id, to: name) }
+            #expect(throws: notFound) { try t.vault.move(id, to: name, dryRun: true) }
+            #expect(throws: notFound) { try t.vault.createNote(in: .notebook(name), title: "逃逸", body: "") }
+            #expect(throws: notFound) { try t.vault.createNote(in: .notebook(name)) }
+            #expect(throws: notFound) { try t.vault.locate(.title("周报", notebook: name)) }
+            #expect(throws: notFound) { try t.vault.renameNotebook(name, to: "改名") }
+            #expect(throws: notFound) { try t.vault.deleteNotebook(name) }
+        }
+
+        #expect(try t.read("Notebooks/工作/周报.md") == "x")
+        #expect(t.isDirectory("Books"))
+        #expect(t.isDirectory("Notebooks/工作/子"))
+        #expect(t.isDirectory("Notebooks/.隐藏"))
+        #expect(!t.exists("逃逸.md"))
+        #expect(!t.exists("Notebooks/逃逸.md"))
+        #expect(!t.exists("Notebooks/改名"))
+        #expect(try t.vault.trashItems().isEmpty)
+    }
 }

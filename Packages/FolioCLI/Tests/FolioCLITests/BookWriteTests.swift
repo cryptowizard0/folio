@@ -248,7 +248,7 @@ struct BookWriteTests {
         #expect(dryRun.exitCode == 3, "\(dryRun)")
     }
 
-    @Test("trash restore 把删除的 Book 放回 Books/ 原文件名，阅读进度随之恢复")
+    @Test("trash restore 把删除的 Book 放回 Books/ 原文件名，Reading position 随之恢复")
     func restoreDeletedBook() throws {
         let s = try CLISandbox()
         let id = try s.addPDFBook("three-body", title: "三体")

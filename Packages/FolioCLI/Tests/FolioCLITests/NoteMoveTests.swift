@@ -101,6 +101,23 @@ struct NoteMoveTests {
         #expect(!s.exists("Notebooks/没有"))
     }
 
+    @Test("--to 是 ..、. 或带 / 的路径：not_found（退出码 3），dry-run 也一样，Note 留在原处")
+    func targetCantEscapeTheNotebooksFolder() throws {
+        let s = try sandbox()
+
+        for target in ["..", ".", "../..", "工作/2026", ""] {
+            let r = try s.run("note", "move", Self.id, "--to", target, "--json")
+            let dry = try s.run("note", "move", Self.id, "--to", target, "--dry-run", "--json")
+
+            #expect(r.exitCode == 3, "\(r)")
+            #expect(r.errorCode == "not_found")
+            #expect(dry.exitCode == 3, "\(dry)")
+        }
+        #expect(s.exists(Self.id))
+        #expect(!s.exists("Notebooks/有图.md"))
+        #expect(!s.exists("有图.md"))
+    }
+
     @Test("仅 --title 定位：先对账，能找到外部新建的 Note")
     func byTitle() throws {
         let s = try sandbox()

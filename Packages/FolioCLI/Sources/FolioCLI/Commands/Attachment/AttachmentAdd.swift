@@ -27,18 +27,11 @@ struct AttachmentAdd: ParsableCommand {
     @OptionGroup var lookup: NoteTitleLookupOptions
 
     func validate() throws {
-        if note == nil && lookup.title == nil {
-            throw ValidationError("Name the Note: --note <id>, or --title (with --notebook to look in one Notebook).")
-        }
-        if note != nil && (lookup.title != nil || lookup.notebook != nil) {
-            throw ValidationError("Give either --note <id> or --title / --notebook, not both.")
-        }
-        try lookup.address(id: note).validate()
+        try lookup.validate(id: note, given: "--note <id>")
     }
 
     func run() throws {
-        let url = URL(filePath: (file as NSString).expandingTildeInPath,
-                      relativeTo: URL(filePath: FileManager.default.currentDirectoryPath, directoryHint: .isDirectory))
+        let url = CLIEnvironment.current.resolve(file, directoryHint: .notDirectory)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else {
             throw CLIError.notFound("No file at '\(url.path)'.")
@@ -50,7 +43,7 @@ struct AttachmentAdd: ParsableCommand {
         }
 
         let session = try global.openVault()
-        let id = try lookup.address(id: note).locate(in: session)
+        let id = try lookup.locate(id: note, in: session)
         let data = try Data(contentsOf: url)
         let link = try session.vault.addAttachment(data, fileExtension: url.pathExtension, to: id)
         let result = Result(path: Self.vaultPath(ofLink: link, from: id), link: link, markdown: "![](\(link))", note: id.path)

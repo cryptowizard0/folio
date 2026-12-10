@@ -24,7 +24,7 @@ folio note edit --notebook 日记 --title 2026-12 --if-match <revision> --append
 EOF
 ```
 
-The text goes on a line of its own at the end of the body.
+The text goes on a line of its own at the end of the body: folio adds a newline before it if the body doesn't end with one, and after it if your text doesn't. Don't add separating newlines yourself; to leave a blank line before the new text, start it with an empty line.
 
 ## Change part of a Note
 

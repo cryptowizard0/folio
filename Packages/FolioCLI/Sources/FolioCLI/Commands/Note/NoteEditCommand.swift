@@ -4,13 +4,16 @@ import FolioCore
 /// `folio note edit`: changes one Note's body — the whole of it, an addition at the end, or an exact replacement —
 /// in one coordinated write that can be guarded by `--if-match`. A point command: no sync unless addressed by Title
 /// alone. Never makes a Conflict copy; whether someone else changed the Note is decided by `--if-match` only.
-struct NoteEdit: ParsableCommand {
+///
+/// Named `…Command` because FolioCore's `NoteEdit` is the change it applies (like `BookImportCommand`).
+struct NoteEditCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "edit",
         abstract: "Change a Note's body: replace it, append to it, or replace one exact passage.",
         discussion: """
             Give exactly one of --body / --body-stdin (the whole body), --append / --append-stdin (added at the end \
-            on a line of its own), or --replace <old> --with <new> (<old> must occur exactly once in the body, or use \
+            on a line of its own: a newline is added before the text if the body doesn't end with one, and after it \
+            if the text doesn't), or --replace <old> --with <new> (<old> must occur exactly once in the body, or use \
             --replace-all). Front matter on disk is kept byte for byte; the new body must not start with front matter.
 
             Pass the revision from 'folio note get' as --if-match: if the file changed since, nothing is written and \
@@ -22,7 +25,7 @@ struct NoteEdit: ParsableCommand {
     @OptionGroup var address: NoteAddressOptions
     @OptionGroup var body: NoteBodyOptions
 
-    @Option(parsing: .unconditional, help: ArgumentHelp("Add this text at the end of the body, on a line of its own.", valueName: "text"))
+    @Option(parsing: .unconditional, help: ArgumentHelp("Add this text at the end of the body, on a line of its own (newlines are added around it as needed).", valueName: "text"))
     var append: String?
 
     @Flag(name: .customLong("append-stdin"), help: "Like --append, reading the text from standard input.")
@@ -68,7 +71,7 @@ struct NoteEdit: ParsableCommand {
         }
     }
 
-    private func change() -> FolioCore.NoteEdit {
+    private func change() -> NoteEdit {
         if let text = body.text() { return .write(text) }
         if let append { return .appendLine(append) }
         if appendStdin { return .appendLine(StandardInput.readAll()) }

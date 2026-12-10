@@ -15,3 +15,6 @@
 - CLI 首次在某个 **Vault** 上执行全局查询时会独立建立一次索引；单点读写命令只做局部索引更新，不扫全盘。CLI 对账时只上报未解决的 iCloud 冲突状态，不主动解决 `NSFileVersion` 冲突，避免与 `Folio.app` 各自生成重复的 **Conflict copy**。
 - 因为跨进程并发成为常态，`NoteIndex` 必须配置 SQLite `busyMode` 且不对 `SQLITE_BUSY` 触发删库重建；`.folio/pins.json`、`.Trash/manifest.json`、`.folio/books/<id>.json` 以及带 `--if-match` 校验的 **Note** 写入需在单次 `NSFileCoordinator` 写协调块内原子完成；CLI 写入不走依赖旧索引 mtime 的 `keepUnreconciledExternalEdit`，新建文件需采用防覆盖原子落位以防多进程同名静默覆盖。
 - CLI 无法直接读取沙盒内 `UserDefaults` 的 **Vault** 书签，由 `folio setup`（`Folio.app` 设置页提供一键复制命令）将路径写入 `~/.config/folio/config.json`，并通过软链同步安装 CLI 与各 Agent 目录下的 Skill，保证升级 `Folio.app` 后始终同版本。
+- 唯一的例外是 `folio setup --copy`：给不跟随软链的 Agent 复制一份 Skill。复制件不随 `Folio.app` 升级，需要用户升级后重新运行 `folio setup --copy`；这是主动放弃「始终同版本」保证的选项，默认仍是软链。
+- `folio note edit --append` 按行追加（FolioCore 的 `NoteEdit.appendLine`）：正文末尾没有换行时先补一个，追加的文本不以换行结尾时再补一个，所以追加的内容总是独占一行，Agent 不必自己处理分隔符。FolioCore 的 `NoteEdit.append` 仍是原样拼接，CLI 不用它。这一点写在 `folio note edit --help` 和 Skill 里。
+- `FOLIO_TEST_ICLOUD_NOT_DOWNLOADED` / `FOLIO_TEST_ICLOUD_CONFLICTS` 两个测试钩子在 Release 版 `folio` 里同样生效：CI 会用同一套黑盒测试去跑 `Folio.app` 里的 Release 版 `folio`，若按 `#if DEBUG` 屏蔽，退出码 7 和 `status` 的 iCloud 计数就只能在 Debug 版上验证。钩子只改变「报告什么」（读 **Note** 报 `not_downloaded`、计数增加），从不改变写入什么，且只在 `CLIEnvironment.iCloudTestHooks` 一处读取。

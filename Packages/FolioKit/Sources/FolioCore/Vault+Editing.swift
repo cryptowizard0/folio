@@ -37,30 +37,7 @@ extension Vault {
         }
     }
 
-    /// Replaces the Note's whole body with `body`; the front matter on disk is kept. See `edit` for the rules.
-    @discardableResult
-    public func write(_ body: String, to id: NoteID, expectedRevision: String? = nil) throws -> NoteContents {
-        try edit(id, .write(body), expectedRevision: expectedRevision)
-    }
-
-    /// Adds `text` to the end of the Note's body exactly as given (include any newline you want before or after
-    /// it). See `edit` for the rules.
-    @discardableResult
-    public func append(_ text: String, to id: NoteID, expectedRevision: String? = nil) throws -> NoteContents {
-        try edit(id, .append(text), expectedRevision: expectedRevision)
-    }
-
-    /// Replaces `target` with `replacement` in the Note's body (never in its front matter). `target` must occur
-    /// exactly once, else `.replaceTextNotFound` / `.replaceTextNotUnique(occurrences:)` and nothing is written;
-    /// with `all`, every occurrence is replaced (it must still occur at least once). See `edit` for the rules.
-    @discardableResult
-    public func replace(
-        _ target: String, with replacement: String, in id: NoteID, all: Bool = false, expectedRevision: String? = nil
-    ) throws -> NoteContents {
-        try edit(id, .replace(target, with: replacement, all: all), expectedRevision: expectedRevision)
-    }
-
-    /// Applies `change` to the Note's body. Inside one coordinated write of the Note's file: checks
+    /// Applies `change` to the Note's body (see `NoteEdit` for each kind). Inside one coordinated write of the Note's file: checks
     /// `expectedRevision` (if given) against the file's bytes (`.revisionMismatch`), works out the new body from the
     /// body on disk, refuses a body that starts with front matter (`.bodyHasFrontMatter`), and writes it after the
     /// front matter on disk. Then updates the index. Never makes a Conflict copy: an external edit the index hasn't

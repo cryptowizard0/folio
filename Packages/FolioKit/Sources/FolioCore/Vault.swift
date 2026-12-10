@@ -49,11 +49,15 @@ public final class Vault: Sendable {
     public static func openExisting(
         at root: URL, indexURL: URL, clock: VaultClock = .system, downloads: ICloudDownloads = .system
     ) throws -> Vault {
+        guard isVault(at: root) else { throw VaultError.vaultMissing }
+        return Vault(root: root, index: try NoteIndex(url: indexURL), clock: clock, downloads: downloads)
+    }
+
+    /// Whether the folder at `root` is a Vault: it has a `Notebooks/` folder (what `openExisting` requires).
+    public static func isVault(at root: URL) -> Bool {
         var isDirectory: ObjCBool = false
         let notebooks = VaultLayout(root: root.standardizedFileURL).url(VaultLayout.notebooks)
-        guard FileManager.default.fileExists(atPath: notebooks.path, isDirectory: &isDirectory), isDirectory.boolValue
-        else { throw VaultError.vaultMissing }
-        return Vault(root: root, index: try NoteIndex(url: indexURL), clock: clock, downloads: downloads)
+        return FileManager.default.fileExists(atPath: notebooks.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     /// Where the app keeps the index for the Vault at `root`: `Application Support/Folio/Index/<hash of the path>.sqlite`.

@@ -5,16 +5,17 @@ description: Read and change the user's Folio notes and books with the `folio` C
 
 # Folio
 
-Folio is the user's Markdown notebook and ebook reader. All of it lives in one folder, the **Vault**, as plain files that the Folio app (and iCloud) may be using at this moment. Go through `folio` for every read and write in the Vault: it keeps Folio's rules, the app's live view and its conflict protection intact, where `cat`, `sed`, `mv` or `rm` on the files would quietly break them.
+Folio is the user's Markdown notebook and reader for EPUB and PDF Books. All of it lives in one folder, the **Vault**, as plain files that the Folio app (and iCloud) may be using at this moment. Go through `folio` for every read and write in the Vault: it keeps Folio's rules, the app's live view and its conflict protection intact, where `cat`, `sed`, `mv` or `rm` on the files would quietly break them.
 
 ## Folio's words
 
 Use these with the user and in commands; the user may say the Chinese names.
 
 - **Vault** (资料库): the folder. `folio status --json` shows its path and contents.
-- **Notebook** (笔记本): one level only, never nested. **Inbox** (收件箱) is the default Notebook.
+- **Notebook** (笔记本): one level only, never nested.
+- **Inbox** (收件箱): the fixed Notebook that new Notes go to when no Notebook is given. It can't be renamed or deleted.
 - **Note** (笔记): one Markdown file. Its **id** is its path in the Vault, `Notebooks/<Notebook>/<Title>.md`.
-- **Title** (标题): the Note's file name. It is separate from any `# heading` in the body.
+- **Title** (标题): the Note's name; its file is named after it. It is separate from any `# heading` in the body.
 - **Pinned** (置顶): sorts a Note first; pinning doesn't modify the Note.
 - **Trash** (废纸篓): where deleted Notes, Notebooks and Books wait 30 days, restorable.
 - **Attachment** (附件): an image in `Attachments/`, shared by the whole Vault.
@@ -31,7 +32,7 @@ Use these with the user and in commands; the user may say the Chinese names.
 
 ## How to call folio
 
-- Add `--json` to every command and read stdout. Judge success by the exit code: on success stderr can still carry macOS log lines.
+- Add `--json` to every command and read stdout. Judge success by the exit code: on success stderr can still carry macOS log lines. In particular, a move, rename, delete or Trash restore prints `NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension …` (macOS telling the sandboxed Folio app about the move); ignore it.
 - Flags and values: `folio <command> --help` is the source of truth. Check it before guessing.
 - Pass any text you write (body, append, replacement) on stdin: `--body-stdin` or `--append-stdin` with a quoted heredoc (`<<'EOF'`), so backticks, `$` and quotes reach the Note unchanged.
 - To change an existing Note: `folio note get <id> --json`, take its `revision`, then `folio note edit <id> ... --if-match <revision>`. Prefer `--append` or `--replace` over rewriting the whole body.
@@ -62,4 +63,4 @@ Load the one the task needs:
 - Finding and reading Notes, long Notes, tags → [references/find-and-read.md](references/find-and-read.md)
 - Saving new Notes, appending, editing, adding images → [references/write-and-edit.md](references/write-and-edit.md)
 - Organizing: Inbox clean-up, moving, renaming, pinning, Notebooks, deleting, the Trash → [references/organize.md](references/organize.md)
-- Books: what the user is reading, progress, importing → [references/books.md](references/books.md)
+- Books: what the user is reading, Reading position, importing → [references/books.md](references/books.md)

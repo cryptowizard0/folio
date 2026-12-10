@@ -69,7 +69,7 @@ struct BookTests {
         #expect(try unopened.json()["lastRead"] == .null)
     }
 
-    @Test("book info 读 EPUB 位置：章节序号与章内进度")
+    @Test("book info 读 EPUB 的 Reading position：章节序号与章内百分比")
     func epubPosition() throws {
         let (s, threeBody, _, _) = try sandbox()
         try s.writeBookState(threeBody, #"{"finished": false, "lastRead": "2026-11-06T08:00:00Z", "position": {"spine": 7, "progression": 0.42}}"#)

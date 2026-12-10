@@ -64,7 +64,7 @@ public struct NotePayload: Encodable, Sendable {
             self.id = id.path
             let components = id.path.split(separator: "/").map(String.init)
             title = ((components.last ?? id.path) as NSString).deletingPathExtension
-            notebook = components.count > 2 && components[0] == "Notebooks" ? components[1] : nil
+            notebook = id.notebook
         }
 
         var json: JSONValue {

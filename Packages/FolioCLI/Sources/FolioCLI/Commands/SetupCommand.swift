@@ -38,23 +38,17 @@ struct SetupCommand: ParsableCommand {
         "Make this existing Vault the default (writes ~/.config/folio/config.json).", valueName: "path"))
     var vault: String?
 
-    @Flag(name: .long, help: "Print the result as JSON on stdout (errors as JSON on stderr).")
-    var json = false
+    @OptionGroup var format: OutputOptions
 
     func run() throws {
         let environment = CLIEnvironment.current
-        let output = Output(json: json)
+        let output = format.output
         let binary = Self.currentBinary
         let cli = Placement(
             path: environment.resolve(binDirectory).appending(path: "folio"), source: binary, mode: .link)
 
         // Check first; change nothing until everything is known to work.
-        let vaultRoot = vault.map(environment.resolve)
-        if let vaultRoot, !VaultDiscovery.isVault(vaultRoot) {
-            throw CLIError(.vaultMissing, "No Vault at '\(vaultRoot.path)': it has no Notebooks/ folder.",
-                           hint: "Pass an existing Vault, or create one first with 'folio init <path>'.",
-                           details: ["path": .string(vaultRoot.path)])
-        }
+        let defaultVault = try vault.map { try DefaultVault(environment.resolve($0), environment: environment) }
         let skillFolders = skillDirectories.isEmpty
             ? AgentSkillFolder.detected(in: environment)
             : skillDirectories.map { AgentSkillFolder(agent: nil, url: environment.resolve($0)) }
@@ -86,11 +80,9 @@ struct SetupCommand: ParsableCommand {
                                       mode: placement.mode, status: change.status, previous: change.previous))
         }
         var vaultResult: Result.VaultConfig?
-        if let vaultRoot {
-            var config = try CLIConfig.load(from: environment.configFile)
-            config.vault = vaultRoot.path
-            try config.save(to: environment.configFile)
-            vaultResult = .init(path: vaultRoot.path, configFile: environment.configFile.path)
+        if let defaultVault {
+            try defaultVault.save()
+            vaultResult = .init(path: defaultVault.root.path, configFile: environment.configFile.path)
         }
 
         let binFolder = cli.path.deletingLastPathComponent()

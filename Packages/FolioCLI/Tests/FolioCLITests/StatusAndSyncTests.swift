@@ -42,7 +42,7 @@ struct StatusAndSyncTests {
         #expect(j["index"]["pendingChanges"] == 0)
     }
 
-    @Test("status --no-sync 不对账：计数来自旧索引，并报告待对账的改动数")
+    @Test("status --no-sync 不对账也不检查外部改动：计数来自旧索引，待对账的改动数报为未知（null）")
     func statusWithoutSync() throws {
         let s = try sandbox()
         try s.run("sync")
@@ -50,11 +50,13 @@ struct StatusAndSyncTests {
         try s.write("Notebooks/读书/又一篇.md", "x")
 
         let r = try s.run("status", "--no-sync", "--json")
+        let human = try s.run("status", "--no-sync")
 
         #expect(r.exitCode == 0, "\(r)")
         #expect(try r.json()["notes"] == 4)
         #expect(try r.json()["index"]["synced"] == false)
-        #expect(try r.json()["index"]["pendingChanges"] == 2)
+        #expect(try r.json()["index"]["pendingChanges"] == .null)
+        #expect(human.stdout.contains("not synced; pending changes unknown"), "\(human)")
     }
 
     @Test("status 不解决 iCloud 冲突，也不在 Vault 里写任何文件")

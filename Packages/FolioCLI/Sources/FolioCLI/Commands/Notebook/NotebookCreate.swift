@@ -39,8 +39,8 @@ enum NotebookName {
     }
 
     /// Checks that `name` names one of the Vault's Notebooks (Inbox: `protected`), as listed by `folio notebook
-    /// list`. FolioCore only checks that `Notebooks/<name>` is a folder, so without this a name like `../Books`
-    /// would reach outside `Notebooks/`.
+    /// list`, for commands that look inside the Notebook before FolioCore's own check (`notebook delete` reconciles
+    /// its folder and supports `--dry-run`).
     static func requireExisting(_ name: String, in vault: Vault) throws {
         guard name != Notebook.inboxName else { throw VaultError.inboxIsProtected }
         guard try vault.notebooks().contains(where: { $0.name == name }) else { throw VaultError.notebookNotFound(name) }

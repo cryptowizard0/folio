@@ -12,8 +12,7 @@ struct InitCommand: ParsableCommand {
     @Argument(help: ArgumentHelp("The folder to make a Vault (created if missing).", valueName: "path"))
     var path: String
 
-    @Flag(name: .long, help: "Print the result as JSON on stdout (errors as JSON on stderr).")
-    var json = false
+    @OptionGroup var format: OutputOptions
 
     func run() throws {
         let environment = CLIEnvironment.current
@@ -23,7 +22,7 @@ struct InitCommand: ParsableCommand {
         let indexURL = environment.indexURL(for: root)
         try FileManager.default.createDirectory(at: indexURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         _ = try Vault.open(at: root, indexURL: indexURL)
-        try Output(json: json).emit(Result(path: root.path, created: !existed)) {
+        try format.output.emit(Result(path: root.path, created: !existed)) {
             existed ? "Already a Vault: \(root.path)" : "Created a Vault at \(root.path)"
         }
     }

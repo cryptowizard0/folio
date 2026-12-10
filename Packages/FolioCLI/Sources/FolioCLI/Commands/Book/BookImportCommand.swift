@@ -6,6 +6,8 @@ import FolioReader
 /// `folio book import <file>`: copies an EPUB or PDF into `Books/` (the original stays where it is). Books are
 /// identified by content, so a file whose content is already on the Bookshelf (under any name, or synced in from
 /// another device) isn't copied again: the result says `alreadyOnShelf` and gives that Book. That isn't an error.
+///
+/// Named `…Command`, unlike its siblings, because FolioCore already has a `BookImport` (like `NoteEditCommand`).
 struct BookImportCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "import",
@@ -18,7 +20,7 @@ struct BookImportCommand: ParsableCommand {
 
     func run() throws {
         let session = try global.openVault()
-        let source = URL(filePath: session.environment.resolve(file).path, directoryHint: .notDirectory)
+        let source = session.environment.resolve(file, directoryHint: .notDirectory)
         guard BookFormat(pathExtension: source.pathExtension) != nil else {
             throw BookError.unsupportedFormat(source.pathExtension)
         }

@@ -17,7 +17,12 @@ enum HumanFormat {
 
     /// One Book per line: `* Title — Author  Books/x.pdf  id` (`*` = Finished).
     static func bookLine(_ book: BookPayload) -> String {
-        "\(book.finished ? "*" : " ") \(book.title)\(book.author.map { " — \($0)" } ?? "")  \(book.path)  \(book.id)"
+        "\(book.finished ? "*" : " ") \(titleAndAuthor(book))  \(book.path)  \(book.id)"
+    }
+
+    /// `Title — Author`, or just `Title` when the Book has no author.
+    static func titleAndAuthor(_ book: BookPayload) -> String {
+        book.title + (book.author.map { " — \($0)" } ?? "")
     }
 
     /// One Trash item per line: `2026-11-04 17:00  note  Notebooks/工作/周报.md  <id>`.

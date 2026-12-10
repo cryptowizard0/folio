@@ -1,8 +1,9 @@
+import FolioCore
 import Foundation
 
 /// Counts the Vault's files that iCloud hasn't downloaded and the Notes with unresolved iCloud conflict versions,
 /// for `folio status`. Only reads resource values: it never asks iCloud to download anything and never resolves a
-/// conflict (Folio.app does that). Honors the `FOLIO_TEST_ICLOUD_*` hooks like the Vault does.
+/// conflict (Folio.app does that). Honors `ICloudTestHooks` like the Vault does.
 struct ICloudProbe {
     let root: URL
     let environment: CLIEnvironment
@@ -15,31 +16,24 @@ struct ICloudProbe {
     }
 
     func counts() -> Counts {
-        let simulatedNotDownloaded = environment.simulatedPaths("FOLIO_TEST_ICLOUD_NOT_DOWNLOADED")
-        let simulatedConflicts = environment.simulatedPaths("FOLIO_TEST_ICLOUD_CONFLICTS")
+        let simulated = environment.iCloudTestHooks
         var counts = Counts()
-        let files = files(under: "Notebooks", recursive: true) { $0 == "md" }
-            + files(under: "Books", recursive: false) { ["pdf", "epub"].contains($0) }
+        let files = files(under: VaultLayout.notebooks, recursive: true) { $0 == "md" }
+            + files(under: VaultLayout.books, recursive: false) { ["pdf", "epub"].contains($0) }
         for path in files {
             let values = try? root.appending(path: path).resourceValues(forKeys: [
                 .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .ubiquitousItemHasUnresolvedConflictsKey,
             ])
             let ubiquitous = values?.isUbiquitousItem == true
-            if simulatedNotDownloaded.contains(path) || (ubiquitous && values?.ubiquitousItemDownloadingStatus == .notDownloaded) {
+            if simulated.notDownloaded.contains(path) || (ubiquitous && values?.ubiquitousItemDownloadingStatus == .notDownloaded) {
                 counts.notDownloaded += 1
             }
             if path.hasSuffix(".md"),
-               simulatedConflicts.contains(path) || (ubiquitous && values?.ubiquitousItemHasUnresolvedConflicts == true) {
+               simulated.conflicts.contains(path) || (ubiquitous && values?.ubiquitousItemHasUnresolvedConflicts == true) {
                 counts.unresolvedConflicts += 1
             }
         }
         return counts
-    }
-
-    /// Whether iCloud reports unresolved conflict versions of the file (not counting the test hooks).
-    static func hasUnresolvedConflicts(_ url: URL) -> Bool {
-        let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemHasUnresolvedConflictsKey])
-        return values?.isUbiquitousItem == true && values?.ubiquitousItemHasUnresolvedConflicts == true
     }
 
     /// Vault-relative paths of the visible files under `directory` whose extension (lower-cased) passes `accept`.

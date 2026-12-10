@@ -49,23 +49,37 @@ public struct CLIEnvironment: Sendable {
         return indexDirectory.appending(path: "\(key).sqlite")
     }
 
-    /// `path` as given on the command line or in the environment: `~` expanded, relative to the current directory.
+    /// The folder `path` names, as given on the command line or in the environment: `~` expanded, relative to the
+    /// current directory.
     public func resolve(_ path: String) -> URL {
+        resolve(path, directoryHint: .isDirectory)
+    }
+
+    /// `path` as given on the command line or in the environment: `~` expanded, relative to the current directory.
+    /// Pass `.notDirectory` for a file (a Book or image to import).
+    public func resolve(_ path: String, directoryHint: URL.DirectoryHint) -> URL {
         var path = path
         if path == "~" || path.hasPrefix("~/") { path = home.path + path.dropFirst() }
         let url = path.hasPrefix("/")
-            ? URL(filePath: path, directoryHint: .isDirectory)
-            : currentDirectory.appending(path: path, directoryHint: .isDirectory)
+            ? URL(filePath: path, directoryHint: directoryHint)
+            : currentDirectory.appending(path: path, directoryHint: directoryHint)
         return url.standardizedFileURL
     }
 
+    /// The iCloud states the black-box tests simulate (see `ICloudTestHooks`). The only place they're read.
+    var iCloudTestHooks: ICloudTestHooks {
+        func paths(_ name: String) -> Set<String> {
+            Set((value(name) ?? "").split(whereSeparator: \.isNewline).map(String.init))
+        }
+        return ICloudTestHooks(
+            notDownloaded: paths("FOLIO_TEST_ICLOUD_NOT_DOWNLOADED"), conflicts: paths("FOLIO_TEST_ICLOUD_CONFLICTS"))
+    }
+
     /// How the Vault learns which files iCloud hasn't downloaded or has conflict versions of: the file system,
-    /// unless the test hooks `FOLIO_TEST_ICLOUD_NOT_DOWNLOADED` / `FOLIO_TEST_ICLOUD_CONFLICTS` (newline-separated
-    /// Vault-relative paths) simulate them. The hooks only change what is reported, never what is written.
+    /// unless `iCloudTestHooks` simulate them.
     public func iCloud(for root: URL) -> ICloudDownloads {
-        let notDownloaded = simulatedPaths("FOLIO_TEST_ICLOUD_NOT_DOWNLOADED")
-        let conflicts = simulatedPaths("FOLIO_TEST_ICLOUD_CONFLICTS")
-        guard !notDownloaded.isEmpty || !conflicts.isEmpty else { return .system }
+        let hooks = iCloudTestHooks
+        guard !hooks.isEmpty else { return .system }
         let rootPath = root.standardizedFileURL.path
         let relative: @Sendable (URL) -> String = { url in
             let path = url.standardizedFileURL.path
@@ -73,11 +87,22 @@ public struct CLIEnvironment: Sendable {
             return String(path.dropFirst(rootPath.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         }
         return ICloudDownloads(
-            isNotDownloaded: { notDownloaded.contains(relative($0)) ? true : nil },
-            hasUnresolvedConflicts: { conflicts.contains(relative($0)) ? true : nil })
+            isNotDownloaded: { hooks.notDownloaded.contains(relative($0)) ? true : nil },
+            hasUnresolvedConflicts: { hooks.conflicts.contains(relative($0)) ? true : nil })
     }
+}
 
-    func simulatedPaths(_ name: String) -> Set<String> {
-        Set((value(name) ?? "").split(whereSeparator: \.isNewline).map(String.init))
-    }
+/// Test hooks: `FOLIO_TEST_ICLOUD_NOT_DOWNLOADED` and `FOLIO_TEST_ICLOUD_CONFLICTS` hold newline-separated
+/// Vault-relative paths that the CLI then treats as not downloaded from iCloud, or as having unresolved iCloud
+/// conflict versions. That is how the black-box tests reach exit code 7 and the iCloud counts of `status` without
+/// iCloud.
+///
+/// They are honoured in release builds too, on purpose: CI runs the same black-box suite against the `folio` inside
+/// the Release Folio.app (ADR 0002). They only change what is reported (a Note read fails with `not_downloaded`, a
+/// count goes up), never what is written, and they are read nowhere but `CLIEnvironment.iCloudTestHooks`.
+struct ICloudTestHooks: Sendable {
+    var notDownloaded: Set<String>
+    var conflicts: Set<String>
+
+    var isEmpty: Bool { notDownloaded.isEmpty && conflicts.isEmpty }
 }

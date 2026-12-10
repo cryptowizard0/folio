@@ -2,7 +2,8 @@ import ArgumentParser
 import FolioCore
 
 /// `folio status`: the whole Vault at a glance, for an Agent to build its context cheaply. A global query: syncs
-/// first unless `--no-sync` (then the counts come from the index as it was, and `pendingChanges` says how stale).
+/// first unless `--no-sync`. With `--no-sync` the counts come from the index as it was, and nothing walks the Vault to
+/// check for changes, so `pendingChanges` is unknown (`null`).
 struct StatusCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "status",
@@ -26,8 +27,7 @@ struct StatusCommand: ParsableCommand {
             books: try vault.books().count,
             trash: try vault.trashItems().count,
             iCloud: iCloud,
-            index: .init(path: session.indexURL.path, synced: !sync.noSync,
-                         pendingChanges: sync.noSync ? try pendingChanges(session) : 0))
+            index: .init(path: session.indexURL.path, synced: !sync.noSync, pendingChanges: sync.noSync ? nil : 0))
         try global.output.emit(result) {
             var lines = ["Vault: \(result.vault.path) (from \(result.vault.source.description))", ""]
             lines += notebooks.map { "  \($0.name)  \($0.notes)" }
@@ -35,21 +35,10 @@ struct StatusCommand: ParsableCommand {
                 "",
                 "Notes: \(result.notes)   Books: \(result.books)   Trash: \(result.trash)",
                 "iCloud: \(iCloud.notDownloaded) not downloaded, \(iCloud.unresolvedConflicts) unresolved conflicts",
-                "Index: \(result.index.path)" + (sync.noSync ? " (not synced; \(result.index.pendingChanges) pending changes)" : ""),
+                "Index: \(result.index.path)" + (sync.noSync ? " (not synced; pending changes unknown)" : ""),
             ]
             return lines.joined(separator: "\n")
         }
-    }
-
-    /// Notes changed on disk since the index last saw them (not counting unresolved iCloud conflicts, which are
-    /// reported on every check until Folio.app resolves them, nor the Bookshelf, which is always re-checked).
-    private func pendingChanges(_ session: VaultSession) throws -> Int {
-        guard case .paths(let paths) = try session.vault.checkForChanges() else { return 0 }
-        let conflicted = session.environment.simulatedPaths("FOLIO_TEST_ICLOUD_CONFLICTS")
-        return paths.filter { path in
-            path != VaultSession.books && path != VaultSession.bookStates && !conflicted.contains(path)
-                && !ICloudProbe.hasUnresolvedConflicts(session.location.url.appending(path: path))
-        }.count
     }
 
     struct NotebookStatus: Encodable {
@@ -79,8 +68,18 @@ struct StatusCommand: ParsableCommand {
             let path: String
             /// Whether this run reconciled it with the disk first.
             let synced: Bool
-            /// Notes that changed on disk since the index last saw them (0 after a sync).
-            let pendingChanges: Int
+            /// Notes that changed on disk since the index last saw them: 0 after a sync, `null` (unknown) with
+            /// `--no-sync`, which doesn't walk the Vault to find out.
+            let pendingChanges: Int?
+
+            private enum CodingKeys: String, CodingKey { case path, synced, pendingChanges }
+
+            func encode(to encoder: any Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(path, forKey: .path)
+                try c.encode(synced, forKey: .synced)
+                try c.encode(pendingChanges, forKey: .pendingChanges) // explicit null
+            }
         }
     }
 }
