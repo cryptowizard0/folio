@@ -4,7 +4,9 @@ import FolioCore
 /// `folio note edit`: changes one Note's body — the whole of it, an addition at the end, or an exact replacement —
 /// in one coordinated write that can be guarded by `--if-match`. A point command: no sync unless addressed by Title
 /// alone. Never makes a Conflict copy; whether someone else changed the Note is decided by `--if-match` only.
-struct NoteEdit: ParsableCommand {
+///
+/// Named `…Command` because FolioCore's `NoteEdit` is the change it applies (like `BookImportCommand`).
+struct NoteEditCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "edit",
         abstract: "Change a Note's body: replace it, append to it, or replace one exact passage.",
@@ -69,7 +71,7 @@ struct NoteEdit: ParsableCommand {
         }
     }
 
-    private func change() -> FolioCore.NoteEdit {
+    private func change() -> NoteEdit {
         if let text = body.text() { return .write(text) }
         if let append { return .appendLine(append) }
         if appendStdin { return .appendLine(StandardInput.readAll()) }

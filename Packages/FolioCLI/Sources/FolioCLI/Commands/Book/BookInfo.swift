@@ -30,7 +30,7 @@ struct BookInfo: ParsableCommand {
             position: state.position.map(ReadingPositionPayload.init))
         try global.output.emit(result) {
             """
-            \(book.title)\(book.author.map { " — \($0)" } ?? "")
+            \(HumanFormat.titleAndAuthor(result.book))
             id:        \(book.id.rawValue)
             file:      \(book.path) (\(book.format.rawValue))
             position:  \(result.position?.description ?? "not opened")

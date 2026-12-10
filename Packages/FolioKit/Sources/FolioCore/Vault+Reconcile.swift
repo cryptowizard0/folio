@@ -8,6 +8,16 @@ public enum ReconcileScope: Hashable, Sendable {
     /// Only these Vault-relative paths (files or folders, existing or not), as reported by `VaultWatcher`.
     /// A folder covers everything below it; a path that no longer exists drops whatever was indexed at or below it.
     case paths(Set<String>)
+
+    /// The Notebook `name`'s folder, sub-folders included.
+    public static func notebook(_ name: String) -> ReconcileScope {
+        .paths(["\(VaultLayout.notebooks)/\(name)"])
+    }
+
+    /// The Bookshelf: `Books/` and the Book state files (Reading position, Finished). No Note is looked at.
+    public static var bookshelf: ReconcileScope {
+        .paths([VaultLayout.books, Vault.bookStateDirectory])
+    }
 }
 
 extension Vault {

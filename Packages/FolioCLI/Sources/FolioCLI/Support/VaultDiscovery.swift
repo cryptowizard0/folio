@@ -1,3 +1,4 @@
+import FolioCore
 import Foundation
 
 /// Where the Vault a command works on came from.
@@ -59,9 +60,7 @@ public struct VaultDiscovery: Sendable {
 
     /// A Vault is a folder with a `Notebooks/` directory.
     public static func isVault(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.appending(path: "Notebooks").path, isDirectory: &isDirectory)
-            && isDirectory.boolValue
+        Vault.isVault(at: url)
     }
 
     static let hint = "Pass --vault <path>, set FOLIO_VAULT, or run 'folio config set-vault <path>'; "

@@ -50,7 +50,7 @@ struct SearchCommand: ParsableCommand {
             books = results.books.prefix(limit).map { BookPayload($0.book) }
         }
         try global.output.emit(Result(query: results.query, notes: notes, books: books)) {
-            (notes.map { "\($0.id)  \($0.snippet)" } + books.map { "\($0.path)  \($0.title)\($0.author.map { " — \($0)" } ?? "")" })
+            (notes.map { "\($0.id)  \($0.snippet)" } + books.map { "\($0.path)  \(HumanFormat.titleAndAuthor($0))" })
                 .joined(separator: "\n")
         }
     }

@@ -57,25 +57,26 @@ extension Vault {
             else { throw VaultError.trashItemNotFound(id) }
 
             // Where the item goes back to (a number suffix on a clash), and how it rejoins the index.
+            let place: () throws -> String
             let reindex: (String) throws -> Void
             switch item.kind {
-            case .note: reindex = { try self.indexMovedNote(at: $0) }
-            case .notebook: reindex = indexNotes(under:)
-            case .book: reindex = indexRestoredBook(at:)
-            }
-            let destination = try placingUniquely {
-                let destination: String
-                switch item.kind {
-                case .note:
+            case .note:
+                place = {
                     let original = NotePath(item.originalPath)
                     let directory = original?.directory ?? VaultLayout.notebooks
-                    let title = Titles.unique(original?.title ?? item.name, taken: try titles(inNotebookOf: directory))
-                    destination = layout.notePath(directory: directory, title: title)
-                case .notebook:
-                    destination = layout.notebookPath(Titles.unique(item.name, taken: try notebookNames()))
-                case .book:
-                    destination = try restoredBookPath(for: item)
+                    let title = Titles.unique(original?.title ?? item.name, taken: try self.titles(inNotebookOf: directory))
+                    return self.layout.notePath(directory: directory, title: title)
                 }
+                reindex = { try self.indexMovedNote(at: $0) }
+            case .notebook:
+                place = { self.layout.notebookPath(Titles.unique(item.name, taken: try self.notebookNames())) }
+                reindex = indexNotes(under:)
+            case .book:
+                place = { try self.restoredBookPath(for: item) }
+                reindex = indexRestoredBook(at:)
+            }
+            let destination = try placingUniquely {
+                let destination = try place()
                 try files.move(layout.url(item.trashPath), to: layout.url(destination))
                 return destination
             }

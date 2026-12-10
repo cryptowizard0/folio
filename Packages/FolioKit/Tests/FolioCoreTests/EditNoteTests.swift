@@ -52,7 +52,7 @@ struct EditNoteTests {
         try t.write("Notebooks/读书/人类简史.md", frontMatter + "旧正文")
         let id = NoteID(path: "Notebooks/读书/人类简史.md")
 
-        let written = try t.vault.write("新正文", to: id)
+        let written = try t.vault.edit(id, .write("新正文"))
 
         #expect(try t.read(id.path) == frontMatter + "新正文")
         #expect(written.body == "新正文")
@@ -67,8 +67,8 @@ struct EditNoteTests {
         let id = NoteID(path: "Notebooks/工作/周报.md")
         let read = try t.vault.contents(of: id)
 
-        let second = try t.vault.write("v2", to: id, expectedRevision: read.revision)
-        try t.vault.write("v3", to: id, expectedRevision: second.revision)
+        let second = try t.vault.edit(id, .write("v2"), expectedRevision: read.revision)
+        try t.vault.edit(id, .write("v3"), expectedRevision: second.revision)
 
         #expect(try t.read(id.path) == "v3")
     }
@@ -84,13 +84,13 @@ struct EditNoteTests {
         let actual = try t.vault.contents(of: id).revision
 
         #expect(throws: VaultError.revisionMismatch(id, expected: read.revision, actual: actual)) {
-            try t.vault.write("Agent 写的", to: id, expectedRevision: read.revision)
+            try t.vault.edit(id, .write("Agent 写的"), expectedRevision: read.revision)
         }
         #expect(throws: VaultError.revisionMismatch(id, expected: read.revision, actual: actual)) {
-            try t.vault.append("追加", to: id, expectedRevision: read.revision)
+            try t.vault.edit(id, .append("追加"), expectedRevision: read.revision)
         }
         #expect(throws: VaultError.revisionMismatch(id, expected: read.revision, actual: actual)) {
-            try t.vault.replace("用户", with: "Agent", in: id, expectedRevision: read.revision)
+            try t.vault.edit(id, .replace("用户", with: "Agent", all: false), expectedRevision: read.revision)
         }
         #expect(try t.read(id.path) == "用户改的")
     }
@@ -103,8 +103,8 @@ struct EditNoteTests {
         let id = NoteID(path: "Notebooks/工作/日志.md")
         try t.write(id.path, "第一条\n用户在 Folio 里加的\n", modified: TestClock.date("2026-12-04 09:00:00"))
 
-        try t.vault.append("Agent 加的\n", to: id)
-        try t.vault.write("全量\n", to: t.vault.createNote(in: .notebook("工作"), title: "另一篇", body: "x").note.id)
+        try t.vault.edit(id, .append("Agent 加的\n"))
+        try t.vault.edit(t.vault.createNote(in: .notebook("工作"), title: "另一篇", body: "x").note.id, .write("全量\n"))
 
         #expect(try t.files(in: "Notebooks/工作") == ["另一篇.md", "日志.md"])
         #expect(try t.read(id.path) == "第一条\n用户在 Folio 里加的\nAgent 加的\n")
@@ -117,7 +117,7 @@ struct EditNoteTests {
         try t.write("Notebooks/工作/周报.md", "正文")
         let id = NoteID(path: "Notebooks/工作/周报.md")
 
-        #expect(throws: VaultError.bodyHasFrontMatter) { try t.vault.write("---\ntitle: x\n---\n正文", to: id) }
+        #expect(throws: VaultError.bodyHasFrontMatter) { try t.vault.edit(id, .write("---\ntitle: x\n---\n正文")) }
         #expect(try t.read(id.path) == "正文")
     }
 
@@ -127,7 +127,7 @@ struct EditNoteTests {
         try t.write("Notebooks/工作/周报.md", "")
         let id = NoteID(path: "Notebooks/工作/周报.md")
 
-        try t.vault.write("---\n正文\n---\n", to: id)
+        try t.vault.edit(id, .write("---\n正文\n---\n"))
 
         #expect(try t.read(id.path) == "---\n正文\n---\n")
     }
@@ -137,7 +137,7 @@ struct EditNoteTests {
         let t = try TestVault()
         let id = NoteID(path: "Notebooks/工作/没有.md")
 
-        #expect(throws: VaultError.noteNotFound(id)) { try t.vault.write("x", to: id) }
+        #expect(throws: VaultError.noteNotFound(id)) { try t.vault.edit(id, .write("x")) }
         #expect(!t.exists(id.path))
     }
 
@@ -149,7 +149,7 @@ struct EditNoteTests {
         try t.write("Notebooks/工作/日志.md", "---\ntags: [log]\n---\n- 早上\n")
         let id = NoteID(path: "Notebooks/工作/日志.md")
 
-        let appended = try t.vault.append("- 下午\n", to: id)
+        let appended = try t.vault.edit(id, .append("- 下午\n"))
 
         #expect(try t.read(id.path) == "---\ntags: [log]\n---\n- 早上\n- 下午\n")
         #expect(appended.body == "- 早上\n- 下午\n")
@@ -161,7 +161,7 @@ struct EditNoteTests {
         try t.write("Notebooks/工作/空.md", "")
         let id = NoteID(path: "Notebooks/工作/空.md")
 
-        #expect(throws: VaultError.bodyHasFrontMatter) { try t.vault.append("---\ntags: [a]\n---\n", to: id) }
+        #expect(throws: VaultError.bodyHasFrontMatter) { try t.vault.edit(id, .append("---\ntags: [a]\n---\n")) }
         #expect(try t.read(id.path) == "")
     }
 
@@ -173,7 +173,7 @@ struct EditNoteTests {
         try t.write("Notebooks/工作/周报.md", "进度：50%\n风险：无")
         let id = NoteID(path: "Notebooks/工作/周报.md")
 
-        try t.vault.replace("50%", with: "80%", in: id)
+        try t.vault.edit(id, .replace("50%", with: "80%", all: false))
 
         #expect(try t.read(id.path) == "进度：80%\n风险：无")
     }
@@ -184,8 +184,8 @@ struct EditNoteTests {
         try t.write("Notebooks/工作/周报.md", "进度：50%")
         let id = NoteID(path: "Notebooks/工作/周报.md")
 
-        #expect(throws: VaultError.replaceTextNotFound) { try t.vault.replace("90%", with: "x", in: id) }
-        #expect(throws: VaultError.replaceTextNotFound) { try t.vault.replace("", with: "x", in: id) }
+        #expect(throws: VaultError.replaceTextNotFound) { try t.vault.edit(id, .replace("90%", with: "x", all: false)) }
+        #expect(throws: VaultError.replaceTextNotFound) { try t.vault.edit(id, .replace("", with: "x", all: false)) }
         #expect(try t.read(id.path) == "进度：50%")
     }
 
@@ -196,11 +196,11 @@ struct EditNoteTests {
         let id = NoteID(path: "Notebooks/工作/周报.md")
 
         #expect(throws: VaultError.replaceTextNotUnique(occurrences: 3)) {
-            try t.vault.replace("TODO", with: "DONE", in: id)
+            try t.vault.edit(id, .replace("TODO", with: "DONE", all: false))
         }
         #expect(try t.read(id.path) == "TODO a\nTODO b\nTODO c")
 
-        try t.vault.replace("TODO", with: "DONE", in: id, all: true)
+        try t.vault.edit(id, .replace("TODO", with: "DONE", all: true))
 
         #expect(try t.read(id.path) == "DONE a\nDONE b\nDONE c")
     }
@@ -211,7 +211,7 @@ struct EditNoteTests {
         try t.write("Notebooks/工作/周报.md", "---\nstatus: draft\n---\ndraft 正文")
         let id = NoteID(path: "Notebooks/工作/周报.md")
 
-        try t.vault.replace("draft", with: "终稿", in: id)
+        try t.vault.edit(id, .replace("draft", with: "终稿", all: false))
 
         #expect(try t.read(id.path) == "---\nstatus: draft\n---\n终稿 正文")
     }

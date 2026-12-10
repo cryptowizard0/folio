@@ -1,3 +1,4 @@
+import FolioCore
 import Foundation
 
 /// Counts the Vault's files that iCloud hasn't downloaded and the Notes with unresolved iCloud conflict versions,
@@ -17,8 +18,8 @@ struct ICloudProbe {
     func counts() -> Counts {
         let simulated = environment.iCloudTestHooks
         var counts = Counts()
-        let files = files(under: "Notebooks", recursive: true) { $0 == "md" }
-            + files(under: "Books", recursive: false) { ["pdf", "epub"].contains($0) }
+        let files = files(under: VaultLayout.notebooks, recursive: true) { $0 == "md" }
+            + files(under: VaultLayout.books, recursive: false) { ["pdf", "epub"].contains($0) }
         for path in files {
             let values = try? root.appending(path: path).resourceValues(forKeys: [
                 .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .ubiquitousItemHasUnresolvedConflictsKey,

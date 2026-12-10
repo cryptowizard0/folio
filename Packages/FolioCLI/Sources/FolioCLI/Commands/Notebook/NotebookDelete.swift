@@ -25,7 +25,7 @@ struct NotebookDelete: ParsableCommand {
         let vault = session.vault
         try NotebookName.requireExisting(name, in: vault)
 
-        try vault.reconcile(.paths(["Notebooks/\(name)"]), resolvingICloudConflicts: false)
+        try vault.reconcile(.notebook(name), resolvingICloudConflicts: false)
         let notes = try vault.notes(in: .notebook(name)).map(\.id).sorted { $0.path < $1.path }
         let trashItem = dryRun ? nil : try vault.deleteNotebook(name)
 

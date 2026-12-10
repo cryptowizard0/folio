@@ -39,9 +39,6 @@ public struct VaultSession {
 
     /// Brings just the Bookshelf (`Books/` and the Book state files) up to date: cheap, no Note is looked at.
     public func syncBooks() throws {
-        try vault.reconcile(.paths([Self.books, Self.bookStates]), resolvingICloudConflicts: false)
+        try vault.reconcile(.bookshelf, resolvingICloudConflicts: false)
     }
-
-    static let books = "Books"
-    static let bookStates = ".folio/books"
 }

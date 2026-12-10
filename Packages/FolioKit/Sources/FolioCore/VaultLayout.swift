@@ -2,10 +2,13 @@ import Foundation
 
 /// The on-disk conventions of a Vault (docs/MVP.md §3.1). Paths inside the Vault are
 /// "/"-separated and relative to the Vault root, e.g. `Notebooks/工作/周报.md`.
-struct VaultLayout: Sendable {
-    static let notebooks = "Notebooks"
+/// Public only for the folder names other tools (the CLI) look in without going through a `Vault`.
+public struct VaultLayout: Sendable {
+    /// Where the Notebooks are (`Notebooks/<Notebook>/…`).
+    public static let notebooks = "Notebooks"
     static let attachments = "Attachments"
-    static let books = "Books"
+    /// Where the Books are (directly in it, no sub-folders).
+    public static let books = "Books"
     static let folio = ".folio"
     static let trash = ".Trash"
     static let inboxName = "收件箱"

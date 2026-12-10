@@ -24,6 +24,9 @@ public struct NoteID: Hashable, Sendable, Codable, Comparable, CustomStringConve
 
     public var description: String { path }
 
+    /// The Notebook the Note belongs to, from its path; `nil` for a Note outside any Notebook.
+    public var notebook: String? { NotePath(path)?.notebook }
+
     /// This Note's id after Folio renamed its Notebook `notebook` to `newName`; `nil` if it isn't in that Notebook.
     public func inRenamedNotebook(_ notebook: String, to newName: String) -> NoteID? {
         let oldPrefix = "\(VaultLayout.notebooks)/\(notebook)/"
