@@ -295,9 +295,9 @@ swift scripts/make-icon.swift
   ```sh
   LIBRARY_PATH="$(xcrun --show-sdk-path)/usr/lib" swift test
   ```
-- **Stalled `swift build` with a large `build/` directory** ([#15](https://github.com/cryptowizard0/folio/issues/15)): Place build artifacts outside the repo:
+- **`swift build` stalls while `.build/build.db` keeps growing** ([#15](https://github.com/cryptowizard0/folio/issues/15)): Fixed; `FolioDevApp` no longer uses the repo root as its target directory. A `.build/` created before the fix still repeats the old scan once, so delete it:
   ```sh
-  swift build --product folio --scratch-path /tmp/folio-build
+  rm -rf .build
   ```
 
 </details>
