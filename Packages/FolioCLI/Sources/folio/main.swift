@@ -1,0 +1,3 @@
+import FolioCLI
+
+CLI.main()

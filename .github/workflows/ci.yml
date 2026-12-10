@@ -23,6 +23,15 @@ jobs:
           FOLIO_PERF: "1" # also run the 10,000-Note performance tests (docs/perf.md)
         run: swift test
 
+      # Black-box tests of the folio CLI (spec #16): they run the built binary in a temporary HOME and Vault.
+      - name: folio CLI tests
+        working-directory: Packages/FolioCLI
+        run: swift test
+
+      # The root package's `folio` product (dev builds without the app). Before the Xcode steps create build/ (#15).
+      - name: Build folio from the root package
+        run: swift build --product folio && .build/debug/folio --help > /dev/null
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -36,7 +45,7 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             CODE_SIGN_IDENTITY=- build
 
-      # Spec: install size ≤ 15 MB (ticket #8, docs/perf.md). Measured on the universal Release .app.
+      # Install size limit: 25 MB (raised from 15 MB when the folio CLI was bundled; see docs/perf.md). Measured on the universal Release .app.
       - name: Build Release app (universal)
         run: |
           set -o pipefail
@@ -47,13 +56,38 @@ jobs:
       - name: Check install size
         run: |
           app=build/DerivedData/Build/Products/Release/Folio.app
-          lipo -info "$app/Contents/MacOS/Folio"
+          lipo -info "$app/Contents/MacOS/FolioApp"
           bytes=$(( $(du -sk "$app" | cut -f1) * 1024 ))
-          limit=15000000
+          limit=25000000
           mb=$(echo "scale=1; $bytes / 1000000" | bc)
-          echo "Folio.app (Release, universal): ${mb} MB (limit 15 MB)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Folio.app (Release, universal): ${mb} MB (limit 25 MB)" | tee -a "$GITHUB_STEP_SUMMARY"
           du -sk "$app"/Contents/* "$app"/Contents/Resources/* 2>/dev/null | sort -rn | head -10
           if [ "$bytes" -gt "$limit" ]; then
-            echo "::error::Folio.app is ${mb} MB, over the 15 MB limit"
+            echo "::error::Folio.app is ${mb} MB, over the 25 MB limit"
             exit 1
           fi
+
+      # Spec #16 / ADR 0002: Folio.app carries the folio CLI (universal, NOT sandboxed, while the app stays
+      # sandboxed) and the user Skill that `folio setup` links into each Agent's skills folder.
+      - name: Check the embedded folio CLI and Skill
+        run: |
+          app=build/DerivedData/Build/Products/Release/Folio.app
+          cli="$app/Contents/MacOS/folio"
+          lipo "$cli" -verify_arch arm64 x86_64
+          lipo -info "$cli"
+          codesign --verify --strict "$app"
+          sandbox=com.apple.security.app-sandbox
+          if ! codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q "$sandbox"; then
+            echo "::error::Folio.app has lost the App Sandbox entitlement"; exit 1
+          fi
+          if codesign -d --entitlements - --xml "$cli" 2>/dev/null | grep -q "$sandbox"; then
+            echo "::error::$cli is signed with $sandbox; the CLI must not be sandboxed"; exit 1
+          fi
+          test -f "$app/Contents/Resources/Skills/folio/SKILL.md" \
+            || { echo "::error::The folio Skill is missing from Folio.app/Contents/Resources/Skills/folio"; exit 1; }
+          "$cli" --help > /dev/null
+
+      # The same black-box suite, run against the folio inside Folio.app (`folio setup` then links the bundled Skill).
+      - name: folio CLI tests against the binary in Folio.app
+        working-directory: Packages/FolioCLI
+        run: FOLIO_CLI_PATH="$GITHUB_WORKSPACE/build/DerivedData/Build/Products/Release/Folio.app/Contents/MacOS/folio" swift test

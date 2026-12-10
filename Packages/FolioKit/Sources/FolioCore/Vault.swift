@@ -42,6 +42,24 @@ public final class Vault: Sendable {
         return vault
     }
 
+    /// Opens a folder that already is a Vault, without creating anything in it (the CLI's entry point; only
+    /// `folio init` uses `open`, which sets up a new Vault). The folder must have a `Notebooks/` directory;
+    /// missing Inbox, `Attachments/` etc. are left missing (Inbox is re-created when a Note is created in it).
+    /// Throws `.vaultMissing` — before touching the index — if there's no `Notebooks/` at `root`.
+    public static func openExisting(
+        at root: URL, indexURL: URL, clock: VaultClock = .system, downloads: ICloudDownloads = .system
+    ) throws -> Vault {
+        guard isVault(at: root) else { throw VaultError.vaultMissing }
+        return Vault(root: root, index: try NoteIndex(url: indexURL), clock: clock, downloads: downloads)
+    }
+
+    /// Whether the folder at `root` is a Vault: it has a `Notebooks/` folder (what `openExisting` requires).
+    public static func isVault(at root: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        let notebooks = VaultLayout(root: root.standardizedFileURL).url(VaultLayout.notebooks)
+        return FileManager.default.fileExists(atPath: notebooks.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
     /// Where the app keeps the index for the Vault at `root`: `Application Support/Folio/Index/<hash of the path>.sqlite`.
     /// One index per Vault folder, so switching Vaults never mixes them up. Local to this device; never synced.
     public static func defaultIndexURL(for root: URL) throws -> URL {
@@ -64,10 +82,18 @@ public final class Vault: Sendable {
 
     // MARK: - Notes
 
-    /// The Notes in `scope`: Pinned Notes first, each group sorted by `order`.
+    /// The Notes in `scope`: Pinned Notes first, each group sorted by `order`. With `tags`, only the Notes whose
+    /// front matter has every one of them (compared case-insensitively).
     /// Served from the index (no Note file reads).
-    public func notes(in scope: NoteScope, sortedBy order: NoteOrder = .modified) throws -> [Note] {
-        try applyingPins(to: order.sort(index.notes(in: scope)))
+    public func notes(
+        in scope: NoteScope, sortedBy order: NoteOrder = .modified, taggedWith tags: Set<String> = []
+    ) throws -> [Note] {
+        var notes = try index.notes(in: scope)
+        if !tags.isEmpty {
+            let wanted = Set(tags.map { $0.lowercased() })
+            notes = notes.filter { wanted.isSubset(of: Set($0.tags.map { $0.lowercased() })) }
+        }
+        return try applyingPins(to: order.sort(notes))
     }
 
     /// Creates an empty Untitled note in the scope's Notebook; from All notes it goes into Inbox
@@ -80,12 +106,33 @@ public final class Vault: Sendable {
             case .notebook(let name): notebook = name
             }
             let directory = try existingNotebookDirectory(notebook)
-            let base = Titles.untitled(clock)
-            let title = Titles.unique(base, taken: try titles(inNotebookOf: directory))
-            let path = layout.notePath(directory: directory, title: title)
-            try files.write(Data(), to: layout.url(path))
+            let path = try createNoteFile(in: directory, title: Titles.untitled(clock), data: Data())
             return try indexFile(at: path, text: NoteText(""))
         }
+    }
+
+    /// Writes `data` as a new Note file titled `title` in `directory` (a number suffix on a clash with a Title in
+    /// its Notebook) and returns its path. Call inside `mutation`.
+    func createNoteFile(in directory: String, title: String, data: Data) throws -> String {
+        try placingUniquely {
+            let path = layout.notePath(directory: directory, title: Titles.unique(title, taken: try titles(inNotebookOf: directory)))
+            try files.create(data, at: layout.url(path))
+            return path
+        }
+    }
+
+    /// Runs `place` — which picks a free name and puts a file or folder there without replacing anything
+    /// (`CoordinatedFiles.create` / `move` / `copy`) — again whenever the name it picked was taken in the meantime
+    /// (by another process: Folio.app, a parallel `folio` run), so it picks the next free one. Call inside `mutation`.
+    func placingUniquely<T>(_ place: () throws -> T) throws -> T {
+        for _ in 0..<100 {
+            do {
+                return try place()
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                continue
+            }
+        }
+        return try place()
     }
 
     /// The Note's body: the file's text without any front matter (front matter is never shown or written by Folio).
@@ -118,10 +165,13 @@ public final class Vault: Sendable {
             guard let wanted = Titles.sanitize(title), wanted != current.title else {
                 return try withPin(index.note(at: id.path) ?? indexFile(at: id.path, text: readText(id)))
             }
-            let newTitle = Titles.unique(
-                wanted, taken: try titles(inNotebookOf: current.directory), excluding: current.title)
-            let newPath = layout.notePath(directory: current.directory, title: newTitle)
-            try files.move(layout.url(id.path), to: layout.url(newPath))
+            let newPath = try placingUniquely {
+                let newTitle = Titles.unique(
+                    wanted, taken: try titles(inNotebookOf: current.directory), excluding: current.title)
+                let newPath = layout.notePath(directory: current.directory, title: newTitle)
+                try files.move(layout.url(id.path), to: layout.url(newPath))
+                return newPath
+            }
             try index.remove(paths: [id.path])
             try movePins(from: id.path, to: newPath)
             return try withPin(indexFile(at: newPath, text: readText(NoteID(path: newPath))))

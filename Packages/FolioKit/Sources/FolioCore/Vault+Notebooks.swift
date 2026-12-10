@@ -24,12 +24,14 @@ extension Vault {
     public func renameNotebook(_ name: String, to newName: String) throws -> Notebook {
         try mutation.withLock {
             guard name != VaultLayout.inboxName else { throw VaultError.inboxIsProtected }
-            let oldDirectory = layout.notebookPath(name)
-            guard isDirectory(oldDirectory) else { throw VaultError.notebookNotFound(name) }
+            guard let oldDirectory = notebookDirectory(name) else { throw VaultError.notebookNotFound(name) }
             guard let wanted = Titles.sanitize(newName), wanted != name else { return Notebook(name: name) }
-            let unique = Titles.unique(wanted, taken: try notebookNames(), excluding: name)
-            let newDirectory = layout.notebookPath(unique)
-            try files.move(layout.url(oldDirectory), to: layout.url(newDirectory))
+            let (unique, newDirectory) = try placingUniquely {
+                let unique = Titles.unique(wanted, taken: try notebookNames(), excluding: name)
+                let newDirectory = layout.notebookPath(unique)
+                try files.move(layout.url(oldDirectory), to: layout.url(newDirectory))
+                return (unique, newDirectory)
+            }
             try index.remove(paths: try index.notes(in: .notebook(name)).map(\.id.path))
             try indexNotes(under: newDirectory)
             try movePins(from: oldDirectory, to: newDirectory)
@@ -62,6 +64,15 @@ extension Vault {
             if let note = try index.note(at: path) { return note }
         }
         return try indexFile(at: path, text: readText(NoteID(path: path)))
+    }
+
+    /// The Vault-relative folder of the existing Notebook `name`, or nil if there's no such Notebook. A name that
+    /// isn't one visible folder directly under `Notebooks/` (`..`, `a/b`, `.folio`, empty) never matches, so no
+    /// caller can reach outside `Notebooks/` through a Notebook name.
+    func notebookDirectory(_ name: String) -> String? {
+        guard VaultLayout.isNotebookName(name) else { return nil }
+        let directory = layout.notebookPath(name)
+        return isDirectory(directory) ? directory : nil
     }
 
     func isDirectory(_ relativePath: String) -> Bool {

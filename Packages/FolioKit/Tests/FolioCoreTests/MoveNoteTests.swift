@@ -102,4 +102,37 @@ struct MoveNoteTests {
         #expect(moved.id == NoteID(path: "Notebooks/收件箱/周报.md"))
         #expect(t.exists("Notebooks/收件箱/周报.md"))
     }
+
+    @Test("dryRun 给出移动后的 id（含重名后缀），但不搬文件、不改索引；也不会重建被删掉的 Inbox")
+    func dryRunMovesNothing() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/周报.md", "工作的", modified: TestClock.date("2026-12-01 09:00:00"))
+        try t.write("Notebooks/读书笔记/周报.md", "读书的")
+        try t.vault.reconcile()
+        try t.remove("Notebooks/收件箱")
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+
+        let planned = try t.vault.move(id, to: "读书笔记", dryRun: true)
+        let toInbox = try t.vault.move(id, to: "收件箱", dryRun: true)
+
+        #expect(planned.id == NoteID(path: "Notebooks/读书笔记/周报 2.md"))
+        #expect(planned.modified == TestClock.date("2026-12-01 09:00:00"))
+        #expect(toInbox.id == NoteID(path: "Notebooks/收件箱/周报.md"))
+        #expect(try t.read(id.path) == "工作的")
+        #expect(!t.exists("Notebooks/读书笔记/周报 2.md"))
+        #expect(!t.exists("Notebooks/收件箱"))
+        #expect(try t.vault.notes(in: .notebook("工作")).map(\.id) == [id])
+        #expect(throws: VaultError.notebookNotFound("没有")) { try t.vault.move(id, to: "没有", dryRun: true) }
+    }
+
+    @Test("dryRun 返回的 Note 保留 Pinned（置顶会跟着 Note 走）")
+    func dryRunKeepsThePin() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/周报.md", "x")
+        try t.mkdir("Notebooks/读书笔记")
+        let id = NoteID(path: "Notebooks/工作/周报.md")
+        try t.vault.setPinned(true, for: id)
+
+        #expect(try t.vault.move(id, to: "读书笔记", dryRun: true).isPinned)
+    }
 }

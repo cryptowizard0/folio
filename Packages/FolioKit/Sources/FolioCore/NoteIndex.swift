@@ -14,8 +14,12 @@ struct IndexedNote: Sendable {
     var isPlaceholder = false
 }
 
-/// The local SQLite index (not synced; one per device). It's a cache: if it can't be opened or
-/// migrated it is deleted and rebuilt, and `Vault.reconcile()` repopulates it from the files.
+/// The local SQLite index (not synced; one per device). It's a cache: if it is damaged it is deleted and rebuilt,
+/// and `Vault.reconcile()` repopulates it from the files.
+///
+/// Several processes may use one index file at once (parallel `folio` runs): each waits up to `busyTimeout` for
+/// another's write lock, and opening it (creating and migrating) is serialized through `<index>.lock`. A lock still
+/// held after that is thrown as the `SQLITE_BUSY` error it is; only a damaged file is ever deleted.
 ///
 /// Schema changes: append a new migration to `migrator` (never edit a shipped one). A migration
 /// that changes data derived from Note files should `DELETE FROM note` / `DELETE FROM note_fts`
@@ -23,23 +27,54 @@ struct IndexedNote: Sendable {
 final class NoteIndex: Sendable {
     let db: any DatabaseWriter
 
+    /// How long a write (or opening the index) waits for another connection's lock before failing with
+    /// `SQLITE_BUSY`.
+    static let busyTimeout: TimeInterval = 5
+
     init(url: URL) throws {
-        do {
-            db = try Self.openAndMigrate(url)
-        } catch {
-            // Corrupt or unreadable: drop it and start over.
-            for suffix in ["", "-wal", "-shm"] {
-                try? FileManager.default.removeItem(at: URL(filePath: url.path + suffix))
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        db = try Self.whileHoldingOpenLock(for: url) {
+            do {
+                return try Self.openAndMigrate(url)
+            } catch let error as DatabaseError where Self.isDamaged(error) {
+                // Damaged: drop it and start over. (Busy or locked isn't damage: that error is thrown as it is.)
+                for suffix in ["", "-wal", "-shm"] {
+                    try? FileManager.default.removeItem(at: URL(filePath: url.path + suffix))
+                }
+                return try Self.openAndMigrate(url)
             }
-            db = try Self.openAndMigrate(url)
         }
     }
 
     private static func openAndMigrate(_ url: URL) throws -> DatabasePool {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let pool = try DatabasePool(path: url.path)
+        var configuration = Configuration()
+        configuration.busyMode = .timeout(busyTimeout)
+        let pool = try DatabasePool(path: url.path, configuration: configuration)
         try migrator.migrate(pool)
         return pool
+    }
+
+    /// The errors that mean the file isn't a usable SQLite database.
+    private static func isDamaged(_ error: DatabaseError) -> Bool {
+        [.SQLITE_CORRUPT, .SQLITE_NOTADB].contains(error.resultCode)
+    }
+
+    /// Runs `body` holding an exclusive `flock` on `<index>.lock`, so only one process at a time creates or migrates
+    /// the index (GRDB's migrator reads which migrations are applied outside its transaction, so two processes
+    /// migrating a new index at once would both run the first one). Waits up to `busyTimeout`, then throws
+    /// `SQLITE_BUSY`.
+    private static func whileHoldingOpenLock<T>(for url: URL, _ body: () throws -> T) throws -> T {
+        let descriptor = open(url.path + ".lock", O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { return try body() } // can't lock (read-only folder?): rely on SQLite's locks
+        defer { close(descriptor) } // also releases the lock
+        let deadline = Date().addingTimeInterval(busyTimeout)
+        while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            guard errno == EWOULDBLOCK, Date() < deadline else {
+                throw DatabaseError(resultCode: .SQLITE_BUSY, message: "the index is being opened by another process")
+            }
+            usleep(20_000)
+        }
+        return try body()
     }
 
     private static var migrator: DatabaseMigrator {

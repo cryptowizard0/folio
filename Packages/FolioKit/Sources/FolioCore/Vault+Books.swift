@@ -28,9 +28,12 @@ extension Vault {
             try ensureVaultIsPresent()
             try reconcileBooks() // a copy may have synced in from another device since the last reconcile
             if let existing = try index.indexedBook(id) { return .alreadyOnShelf(existing.book) }
-            let path = try uniqueBookPath(named: source.deletingPathExtension().lastPathComponent,
-                                          extension: source.pathExtension)
-            try files.copy(source, to: layout.url(path))
+            let path = try placingUniquely {
+                let path = try uniqueBookPath(named: source.deletingPathExtension().lastPathComponent,
+                                              extension: source.pathExtension)
+                try files.copy(source, to: layout.url(path))
+                return path
+            }
             return .added(try indexBook(at: path, id: id, format: format).book)
         }
     }
@@ -272,9 +275,14 @@ extension Vault {
     private func updateBookState(_ id: BookID, _ change: (inout BookState) -> Void) throws -> BookState {
         try mutation.withLock {
             guard try index.indexedBook(id) != nil else { throw BookError.bookNotFound(id) }
-            var state = readBookState(id)
-            change(&state)
-            try files.write(try state.encoded(), to: bookStateURL(id))
+            // One coordinated read-modify-write: another process changing the same Book's state at the same time
+            // (Folio.app, the CLI) doesn't lose its change.
+            let state = try files.update(bookStateURL(id)) { data in
+                var state = data.flatMap { try? BookState.decode($0) } ?? BookState()
+                change(&state)
+                data = try state.encoded()
+                return state
+            }
             try index.updateBookState(id, state, stateModified: bookStateModificationTime(id))
             return state
         }

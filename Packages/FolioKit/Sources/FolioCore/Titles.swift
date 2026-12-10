@@ -37,7 +37,8 @@ enum Titles {
         return "\(base) \(n)"
     }
 
-    private static func key(_ title: String) -> String {
+    /// What two Titles are compared by: Unicode-normalized and lower-cased.
+    static func key(_ title: String) -> String {
         title.precomposedStringWithCanonicalMapping.lowercased()
     }
 }
