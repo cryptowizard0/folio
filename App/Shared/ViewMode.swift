@@ -55,18 +55,18 @@ enum EditorPreferences {
     static let fontSizeRange = 10.0...32.0
 }
 
-/// Where the bundled preview page (preview.html, CSS, JS) lives: `Bundle.module` in the SwiftPM dev build,
-/// `Bundle.main` (Contents/Resources/Preview, a folder reference) in the Xcode app.
+/// Where the bundled preview page (preview.html, CSS, JS) lives: Contents/Resources/Preview (a folder reference) in
+/// the Xcode app. The SwiftPM dev build has no resource bundle (its target is App/ alone, see Package.swift, #15), so
+/// it reads Resources/Preview straight from the source tree it was built from.
 enum AppResources {
-    static var bundle: Bundle {
-        #if SWIFT_PACKAGE
-        return .module
-        #else
-        return .main
-        #endif
-    }
-
     static var previewDirectory: URL? {
-        bundle.url(forResource: "Preview", withExtension: nil)
+        #if SWIFT_PACKAGE
+        // This file is App/Shared/ViewMode.swift.
+        return URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Resources/Preview", directoryHint: .isDirectory)
+        #else
+        return Bundle.main.url(forResource: "Preview", withExtension: nil)
+        #endif
     }
 }

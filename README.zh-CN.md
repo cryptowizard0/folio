@@ -295,9 +295,9 @@ swift scripts/make-icon.swift
   ```sh
   LIBRARY_PATH="$(xcrun --show-sdk-path)/usr/lib" swift test
   ```
-- **大 `build/` 目录导致 `swift build` 卡住**（[#15](https://github.com/cryptowizard0/folio/issues/15)）：仓库根目录存在很大的 `build/` 时，可将构建产物指定到仓库外：
+- **`swift build` 卡住、`.build/build.db` 不断膨胀**（[#15](https://github.com/cryptowizard0/folio/issues/15)）：已修复，`FolioDevApp` 不再以仓库根目录为 target 目录。修复前生成的 `.build/` 仍会按旧配置扫描一次，删掉即可：
   ```sh
-  swift build --product folio --scratch-path /tmp/folio-build
+  rm -rf .build
   ```
 
 </details>

@@ -27,17 +27,12 @@ let package = Package(
                 .product(name: "FolioEditor", package: "FolioKit"),
                 .product(name: "FolioReader", package: "FolioKit"),
             ],
-            path: ".",
-            exclude: [
-                "Packages", "docs", "README.md", "GLOSSARY.md", "CLAUDE.md", "project.yml", "Tools", "scripts",
-                "Skills", // the user Skill (bundled into Folio.app by project.yml)
-                // Xcode's outputs (gitignored): build/ holds package checkouts with their own resources.
-                "build", "Folio.xcodeproj", "Config",
-                // The app icon is compiled by Xcode's asset catalog step only.
-                "Resources/Assets.xcassets",
-            ],
-            sources: ["App"],
-            resources: [.copy("Resources/Preview")]
+            // Not the repo root (#15): SwiftPM walks a target's whole directory to notice new files, and `exclude`
+            // doesn't stop that walk. From the root it reached Xcode's build/ and Packages/*/.build, whose GRDB
+            // checkouts hold a symlink cycle (Tests/CustomSQLite/GRDB -> ../..), and .build/build.db grew by
+            // gigabytes before compiling started. So there are no SwiftPM resources either (they must sit inside the
+            // target's directory): the dev build reads Resources/Preview from the source tree (`AppResources`).
+            path: "App"
         ),
         // Ticket #8: times Vault-layer operations on a large Vault (docs/perf.md). Build with -c release.
         .executableTarget(
