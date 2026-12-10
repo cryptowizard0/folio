@@ -56,7 +56,7 @@ jobs:
       - name: Check install size
         run: |
           app=build/DerivedData/Build/Products/Release/Folio.app
-          lipo -info "$app/Contents/MacOS/Folio"
+          lipo -info "$app/Contents/MacOS/FolioApp"
           bytes=$(( $(du -sk "$app" | cut -f1) * 1024 ))
           limit=15000000
           mb=$(echo "scale=1; $bytes / 1000000" | bc)
@@ -66,3 +66,28 @@ jobs:
             echo "::error::Folio.app is ${mb} MB, over the 15 MB limit"
             exit 1
           fi
+
+      # Spec #16 / ADR 0002: Folio.app carries the folio CLI (universal, NOT sandboxed, while the app stays
+      # sandboxed) and the user Skill that `folio setup` links into each Agent's skills folder.
+      - name: Check the embedded folio CLI and Skill
+        run: |
+          app=build/DerivedData/Build/Products/Release/Folio.app
+          cli="$app/Contents/MacOS/folio"
+          lipo "$cli" -verify_arch arm64 x86_64
+          lipo -info "$cli"
+          codesign --verify --strict "$app"
+          sandbox=com.apple.security.app-sandbox
+          if ! codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q "$sandbox"; then
+            echo "::error::Folio.app has lost the App Sandbox entitlement"; exit 1
+          fi
+          if codesign -d --entitlements - --xml "$cli" 2>/dev/null | grep -q "$sandbox"; then
+            echo "::error::$cli is signed with $sandbox; the CLI must not be sandboxed"; exit 1
+          fi
+          test -f "$app/Contents/Resources/Skills/folio/SKILL.md" \
+            || { echo "::error::The folio Skill is missing from Folio.app/Contents/Resources/Skills/folio"; exit 1; }
+          "$cli" --help > /dev/null
+
+      # The same black-box suite, run against the folio inside Folio.app (`folio setup` then links the bundled Skill).
+      - name: folio CLI tests against the binary in Folio.app
+        working-directory: Packages/FolioCLI
+        run: FOLIO_CLI_PATH="$GITHUB_WORKSPACE/build/DerivedData/Build/Products/Release/Folio.app/Contents/MacOS/folio" swift test
