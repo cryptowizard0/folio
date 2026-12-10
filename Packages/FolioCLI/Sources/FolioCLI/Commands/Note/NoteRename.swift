@@ -6,7 +6,7 @@ import FolioCore
 struct NoteRename: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "rename",
-        abstract: "Rename a Note (its Title, i.e. its file name).",
+        abstract: "Rename a Note: give it a new Title (its file is renamed to match).",
         discussion: """
             The body is not touched: a '# heading' in it keeps its text. Characters a file name can't hold become \
             '-', a Title already in the Notebook gets a number suffix (' 2'), and a Pinned Note stays Pinned. \
