@@ -30,6 +30,7 @@ let package = Package(
             path: ".",
             exclude: [
                 "Packages", "docs", "README.md", "GLOSSARY.md", "CLAUDE.md", "project.yml", "Tools", "scripts",
+                "Skills", // the user Skill (bundled into Folio.app by project.yml)
                 // Xcode's outputs (gitignored): build/ holds package checkouts with their own resources.
                 "build", "Folio.xcodeproj", "Config",
                 // The app icon is compiled by Xcode's asset catalog step only.

@@ -27,4 +27,5 @@ Swift 6 · SwiftUI · TextKit 2 · swift-cmark (GFM) · GRDB (SQLite FTS5) · PD
 - App 图标由 `scripts/make-icon.swift` 用代码绘制，改完运行 `swift scripts/make-icon.swift` 重新生成 `Resources/Assets.xcassets`
 - 核心模块测试：`cd Packages/FolioKit && swift test`
 - `folio` 命令行工具（代码与黑盒测试在 `Packages/FolioCLI`）：`cd Packages/FolioCLI && swift test`；在仓库根目录 `swift build --product folio` 得到 `.build/debug/folio`
+- `folio` 随 App 打包在 `Folio.app/Contents/MacOS/folio`（App 自己的可执行文件因此叫 `FolioApp`，避免在不区分大小写的磁盘上和 `folio` 撞名）；面向用户的 Agent Skill 在 `Skills/folio/`，打包进 `Contents/Resources/Skills/folio/`。`folio setup` 建立 PATH 软链和各 Agent 的 Skill 软链（开发构建链接仓库里的 `Skills/folio`）。手动验收清单见 [docs/cli-agent-acceptance.md](docs/cli-agent-acceptance.md)
 - 没有 Xcode 时只检查 App 层能否编译：在仓库根目录 `swift build --product FolioDevApp`（根目录的 `Package.swift` 仅供开发检查用）

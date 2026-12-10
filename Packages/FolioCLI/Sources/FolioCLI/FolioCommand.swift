@@ -15,6 +15,7 @@ public struct FolioCommand: ParsableCommand {
             6 vault_missing, 7 not_downloaded, 8 protected, 9 permission_denied / io_error.
             """,
         subcommands: [
+            SetupCommand.self,
             InitCommand.self,
             ConfigCommand.self,
             StatusCommand.self,
