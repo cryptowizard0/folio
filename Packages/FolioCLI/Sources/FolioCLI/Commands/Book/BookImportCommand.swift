@@ -18,7 +18,7 @@ struct BookImportCommand: ParsableCommand {
 
     func run() throws {
         let session = try global.openVault()
-        let source = URL(filePath: session.environment.resolve(file).path, directoryHint: .notDirectory)
+        let source = session.environment.resolve(file, directoryHint: .notDirectory)
         guard BookFormat(pathExtension: source.pathExtension) != nil else {
             throw BookError.unsupportedFormat(source.pathExtension)
         }

@@ -68,6 +68,30 @@ public struct VaultDiscovery: Sendable {
         + "to create a new Vault run 'folio init <path>'."
 }
 
+/// Making a Vault the default (`folio config set-vault`, `folio setup --vault`): only an existing Vault qualifies.
+struct DefaultVault {
+    let root: URL
+    let environment: CLIEnvironment
+
+    /// `root` if it is a Vault; `vault_missing` otherwise. Check before changing anything.
+    init(_ root: URL, environment: CLIEnvironment) throws {
+        guard VaultDiscovery.isVault(root) else {
+            throw CLIError(.vaultMissing, "No Vault at '\(root.path)': it has no Notebooks/ folder.",
+                           hint: "Pass an existing Vault, or create one there first with 'folio init <path>'.",
+                           details: ["path": .string(root.path)])
+        }
+        self.root = root
+        self.environment = environment
+    }
+
+    /// Writes it to the config file as the default Vault, keeping the file's other fields.
+    func save() throws {
+        var config = try CLIConfig.load(from: environment.configFile)
+        config.vault = root.path
+        try config.save(to: environment.configFile)
+    }
+}
+
 /// `~/.config/folio/config.json`. Unknown keys (written by a newer folio or by `folio setup`) are kept.
 public struct CLIConfig {
     /// The default Vault path.

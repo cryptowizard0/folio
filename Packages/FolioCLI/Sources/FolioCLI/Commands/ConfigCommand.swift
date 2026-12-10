@@ -82,21 +82,14 @@ struct ConfigSetVault: ParsableCommand {
     @Argument(help: ArgumentHelp("An existing Vault folder.", valueName: "path"))
     var path: String
 
-    @Flag(name: .long, help: "Print the result as JSON on stdout (errors as JSON on stderr).")
-    var json = false
+    @OptionGroup var format: OutputOptions
 
     func run() throws {
         let environment = CLIEnvironment.current
-        let root = environment.resolve(path)
-        guard VaultDiscovery.isVault(root) else {
-            throw CLIError(.vaultMissing, "No Vault at '\(root.path)': it has no Notebooks/ folder.",
-                           hint: "Create one there first with 'folio init \(path)'.")
-        }
-        var config = try CLIConfig.load(from: environment.configFile)
-        config.vault = root.path
-        try config.save(to: environment.configFile)
-        try Output(json: json).emit(Result(vault: root.path, configFile: environment.configFile.path)) {
-            "Default Vault: \(root.path)"
+        let vault = try DefaultVault(environment.resolve(path), environment: environment)
+        try vault.save()
+        try format.output.emit(Result(vault: vault.root.path, configFile: environment.configFile.path)) {
+            "Default Vault: \(vault.root.path)"
         }
     }
 

@@ -49,13 +49,20 @@ public struct CLIEnvironment: Sendable {
         return indexDirectory.appending(path: "\(key).sqlite")
     }
 
-    /// `path` as given on the command line or in the environment: `~` expanded, relative to the current directory.
+    /// The folder `path` names, as given on the command line or in the environment: `~` expanded, relative to the
+    /// current directory.
     public func resolve(_ path: String) -> URL {
+        resolve(path, directoryHint: .isDirectory)
+    }
+
+    /// `path` as given on the command line or in the environment: `~` expanded, relative to the current directory.
+    /// Pass `.notDirectory` for a file (a Book or image to import).
+    public func resolve(_ path: String, directoryHint: URL.DirectoryHint) -> URL {
         var path = path
         if path == "~" || path.hasPrefix("~/") { path = home.path + path.dropFirst() }
         let url = path.hasPrefix("/")
-            ? URL(filePath: path, directoryHint: .isDirectory)
-            : currentDirectory.appending(path: path, directoryHint: .isDirectory)
+            ? URL(filePath: path, directoryHint: directoryHint)
+            : currentDirectory.appending(path: path, directoryHint: directoryHint)
         return url.standardizedFileURL
     }
 
