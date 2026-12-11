@@ -1,6 +1,6 @@
 ---
 name: folio
-description: Read and change the user's Folio notes and books with the `folio` CLI. Use when the user mentions Folio, or their notes, Notebooks or Inbox (笔记、笔记本、收件箱): search or read notes, summarize recent notes or across several notes (总结最近的笔记、跨笔记总结), find connections between notes (找笔记之间的联系), save something as a note, append to or edit a note, organize or clean up the Inbox, move, rename, pin or delete notes, restore from the Trash (废纸篓), or check what they are reading on the Bookshelf (书架).
+description: "Read and change the user's Folio notes and books with the `folio` CLI. Use when the user mentions Folio, or their notes, Notebooks or Inbox (笔记、笔记本、收件箱): search or read notes, summarize recent notes or across several notes (总结最近的笔记、跨笔记总结), find connections between notes (找笔记之间的联系), save something as a note, append to or edit a note, organize or clean up the Inbox, move, rename, pin or delete notes, restore from the Trash (废纸篓), or check what they are reading on the Bookshelf (书架)."
 ---
 
 # Folio
@@ -54,7 +54,7 @@ Errors come on stderr as `{"error": {"code", "message", "hint", …}}`. Read `hi
 | 7 | `not_downloaded` | iCloud hasn't downloaded that file yet. Tell the user; opening it in Folio or Finder downloads it. Retry after. |
 | 8 | `protected` | Inbox can't be renamed or deleted. Tell the user. |
 | 9 | `permission_denied` / `io_error` | macOS denied access (the user can allow the terminal under Privacy & Security → Files and Folders), or another folio held the index: retry once. |
-| 10 | `partial` | Only from `note mget`: some Notes were read, the rest are in `errors`. Use what was read, handle each error by its own `code` as in this table, and tell the user which Notes are missing. When none could be read, the exit code is the first error's instead. |
+| 10 | (none) | Only from `note mget`: some Notes were read, the rest are in `errors`; there is no error object of its own on stderr. Use what was read, handle each error by its own `code` as in this table, and tell the user which Notes are missing. When none could be read, the exit code is the first error's instead. |
 | 1 | `internal_error` | Report the message to the user. |
 
 ## Workflows
