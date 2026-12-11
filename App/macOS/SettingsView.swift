@@ -2,6 +2,17 @@ import AppKit
 import SwiftUI
 
 struct SettingsView: View {
+    var body: some View {
+        TabView {
+            GeneralSettingsView()
+                .tabItem { Label("通用", systemImage: "gearshape") }
+            AISettingsView()
+                .tabItem { Label("AI", systemImage: "sparkles") }
+        }
+    }
+}
+
+private struct GeneralSettingsView: View {
     @Environment(AppStore.self) private var store
     @AppStorage(EditorPreferences.editorFontSizeKey) private var editorFontSize = EditorPreferences.defaultEditorFontSize
     @AppStorage(EditorPreferences.previewFontSizeKey) private var previewFontSize = EditorPreferences.defaultPreviewFontSize
