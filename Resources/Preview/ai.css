@@ -1,0 +1,49 @@
+/* The AI sidebar (ai.html): preview.css, made to fit a ~320 pt column. */
+:root { --font-size: 13px; }
+
+body { padding: 12px 14px 20px; }
+
+.message { margin: 0 0 14px; }
+.message:last-child { margin-bottom: 0; }
+
+.question {
+  margin-left: 24px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  white-space: pre-wrap;
+}
+.question .selection {
+  display: block;
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.reply h1 { font-size: 1.4em; }
+.reply h2 { font-size: 1.25em; }
+.reply h3 { font-size: 1.1em; }
+.reply h1, .reply h2, .reply h3, .reply h4, .reply h5, .reply h6 { margin: 1em 0 0.5em; }
+.reply > :first-child { margin-top: 0; }
+.reply > :last-child { margin-bottom: 0; }
+.reply .image { color: var(--muted); }
+
+.footer { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.9em; color: var(--muted); }
+.footer .status { flex: 1; }
+.footer .status.error { color: #d70015; }
+@media (prefers-color-scheme: dark) { .footer .status.error { color: #ff6961; } }
+
+.copy {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.copy:hover { text-decoration: underline; }
+
+.typing::after { content: "▍"; color: var(--muted); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
