@@ -85,6 +85,31 @@ struct PerformanceTests {
         #expect(try vault.notes(in: .allNotes).count == LargeVault.noteCount)
         #expect(time <= .seconds(90), "indexing took \(time)")
     }
+
+    /// Spec #26 user story 59: `folio note related` returns within a few seconds on 10,000 Notes. Timed is what
+    /// the command does: the incremental sync (nothing changed), then ranking against the term index.
+    /// Debug build here: ranking 0.4 s, with the sync 1.8 s (most of it the sync's look at every file). The limits
+    /// leave room for CI runners, about 3× slower.
+    @Test("1 万篇 Note 的 Vault 上，找相似 Note（含对账）在 6 秒内返回，其中排序本身在 2 秒内")
+    func relatedNotesIsFastOnTenThousandNotes() throws {
+        let vault = try LargeVault.withTerms.get()
+        let notes = try vault.notes(in: .allNotes)
+        let sources = (0..<9).map { notes[$0 * 997].id }
+
+        _ = try vault.relatedNotes(to: sources[0]) // warm-up (SQLite page cache)
+        var found = 0
+        let ranking = try LargeVault.median(of: sources.count) { i in
+            found += try vault.relatedNotes(to: sources[i]).count
+        }
+        let whole = try ContinuousClock().measure {
+            try vault.reconcile(vault.checkForChanges(), resolvingICloudConflicts: false)
+            _ = try vault.relatedNotes(to: sources[0])
+        }
+
+        #expect(found > 0)
+        #expect(ranking <= .seconds(2), "relatedNotes took \(ranking)")
+        #expect(whole <= .seconds(6), "sync + relatedNotes took \(whole)")
+    }
 }
 
 /// Switches Notes (download state, then body: what the app's worker runs) over and over on another thread until
@@ -142,6 +167,15 @@ enum LargeVault {
     static let shared: Result<Vault, any Error> = Result {
         let vault = try Vault.open(at: try root.get(), indexURL: base.appending(path: "Index/index.sqlite"))
         try vault.reconcile()
+        return vault
+    }
+
+    /// The Vault opened like the CLI opens it (`openExisting`, with the term index), with its own index kept next
+    /// to it, and reconciled.
+    static let withTerms: Result<Vault, any Error> = Result {
+        let vault = try Vault.openExisting(
+            at: try root.get(), indexURL: base.appending(path: "CLIIndex/index.sqlite"), indexesTerms: true)
+        try vault.reconcile(vault.checkForChanges(), resolvingICloudConflicts: false)
         return vault
     }
 

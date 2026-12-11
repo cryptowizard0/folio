@@ -21,7 +21,7 @@ struct InitCommand: ParsableCommand {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let indexURL = environment.indexURL(for: root)
         try FileManager.default.createDirectory(at: indexURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        _ = try Vault.open(at: root, indexURL: indexURL)
+        _ = try Vault.open(at: root, indexURL: indexURL, indexesTerms: true)
         try format.output.emit(Result(path: root.path, created: !existed)) {
             existed ? "Already a Vault: \(root.path)" : "Created a Vault at \(root.path)"
         }
