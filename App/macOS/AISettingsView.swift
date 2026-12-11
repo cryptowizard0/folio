@@ -30,7 +30,7 @@ struct AISettingsView: View {
                 }
                 Menu("添加模型服务") {
                     ForEach(ProviderConfig.Kind.allCases, id: \.self) { kind in
-                        Button(kind.title) { add(kind) }
+                        Button(kind.displayName) { add(kind) }
                     }
                 }
                 .fixedSize()
@@ -67,7 +67,7 @@ struct AISettingsView: View {
     }
 
     private func add(_ kind: ProviderConfig.Kind) {
-        let config = ProviderConfig(name: kind.title, kind: kind, defaultModel: kind.modelPresets.first ?? "")
+        let config = ProviderConfig(name: kind.displayName, kind: kind, defaultModel: kind.modelPresets.first ?? "")
         editing = Draft(config: config, apiKey: "", isNew: true)
     }
 }
@@ -82,7 +82,7 @@ private struct ProviderRow: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(provider.name.isEmpty ? provider.kind.title : provider.name)
+                    Text(provider.name.isEmpty ? provider.kind.displayName : provider.name)
                     if isDefault {
                         Text("默认")
                             .font(.caption)
@@ -91,7 +91,7 @@ private struct ProviderRow: View {
                             .background(.quaternary, in: Capsule())
                     }
                 }
-                Text("\(provider.kind.title) · \(provider.defaultModel)")
+                Text("\(provider.kind.displayName) · \(provider.defaultModel)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -128,13 +128,13 @@ private struct ProviderEditor: View {
 
     var body: some View {
         Section(draft.isNew ? "新的模型服务" : "编辑「\(saved.config.name)」") {
-            TextField("名称", text: $draft.config.name, prompt: Text(draft.config.kind.title))
+            TextField("名称", text: $draft.config.name, prompt: Text(draft.config.kind.displayName))
             Picker("类型", selection: $draft.config.kind) {
-                ForEach(ProviderConfig.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(ProviderConfig.Kind.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
             .pickerStyle(.segmented)
             VStack(alignment: .leading, spacing: 4) {
-                TextField("Base URL", text: $draft.config.baseURL, prompt: Text(draft.config.kind.baseURLPrompt))
+                TextField("Base URL", text: $draft.config.baseURL, prompt: Text(draft.config.kind.baseURLPlaceholder))
                     .autocorrectionDisabled()
                 Text(baseURLHelp)
                     .font(.caption)
@@ -144,7 +144,7 @@ private struct ProviderEditor: View {
             ModelField(title: "默认模型", model: $draft.config.defaultModel, presets: draft.config.kind.modelPresets)
             VStack(alignment: .leading, spacing: 4) {
                 SecureField("API key", text: $draft.apiKey,
-                            prompt: Text(draft.config.kind == .anthropic ? "必填" : "可以留空（本地模型）"))
+                            prompt: Text(draft.config.kind.requiresAPIKey ? "必填" : "可以留空（本地模型）"))
                     .autocorrectionDisabled()
             }
 
@@ -190,12 +190,10 @@ private struct ProviderEditor: View {
     }
 
     private var baseURLHelp: String {
-        switch draft.config.kind {
-        case .anthropic:
-            "留空即使用 Anthropic 官方地址。"
-        case .openAICompatible:
-            "写到版本路径为止，例如 https://api.deepseek.com/v1、https://openrouter.ai/api/v1；本机模型可以用 http://localhost:11434/v1。"
-        }
+        let kind = draft.config.kind
+        return kind.requiresBaseURL
+            ? "写到版本路径为止，例如 https://api.deepseek.com/v1、https://openrouter.ai/api/v1；本机模型可以用 http://localhost:11434/v1。"
+            : "留空即使用 \(kind.displayName) 官方地址。"
     }
 
     @ViewBuilder private var testStatus: some View {
@@ -242,7 +240,7 @@ private struct ProviderEditor: View {
     private func save() {
         var config = draft.config
         config.name = config.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if config.name.isEmpty { config.name = config.kind.title }
+        if config.name.isEmpty { config.name = config.kind.displayName }
         config.baseURL = config.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         config.defaultModel = config.defaultModel.trimmingCharacters(in: .whitespacesAndNewlines)
         do {

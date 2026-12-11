@@ -35,20 +35,19 @@ extension ProviderConfig {
         let key = try usableKey(apiKey)
         switch kind {
         case .anthropic:
-            return AnthropicProvider(apiKey: key, baseURL: baseURL ?? AnthropicProvider.defaultBaseURL, transport: transport)
+            return AnthropicProvider(apiKey: key, baseURL: baseURL, transport: transport)
         case .openAICompatible:
-            // `endpoint()` only returns nil for Anthropic.
-            return OpenAICompatibleProvider(baseURL: baseURL!, apiKey: key, transport: transport)
+            return OpenAICompatibleProvider(baseURL: baseURL, apiKey: key, transport: transport)
         }
     }
 
-    /// The base URL to hand the provider: `nil` for Anthropic's default.
-    private func endpoint() throws(ProviderConfigError) -> URL? {
+    /// The base URL to hand the provider: the kind's default when none is given.
+    private func endpoint() throws(ProviderConfigError) -> URL {
         var text = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
         if text.isEmpty {
-            guard kind == .anthropic else { throw .missingBaseURL }
-            return nil
+            guard let url = kind.defaultBaseURL else { throw .missingBaseURL }
+            return url
         }
         // AnthropicProvider appends `v1/messages`, so an Anthropic URL copied with its version must lose it.
         if kind == .anthropic, text.hasSuffix("/v1") { text.removeLast(3) }
@@ -61,7 +60,7 @@ extension ProviderConfig {
 
     private func usableKey(_ apiKey: String?) throws(ProviderConfigError) -> String {
         let key = (apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if kind == .anthropic, key.isEmpty { throw .missingAPIKey }
+        if kind.requiresAPIKey, key.isEmpty { throw .missingAPIKey }
         return key
     }
 

@@ -27,20 +27,3 @@ final class AIConfiguration {
         }
     }
 }
-
-extension ProviderConfig.Kind {
-    var title: String {
-        switch self {
-        case .anthropic: "Anthropic"
-        case .openAICompatible: "OpenAI 兼容"
-        }
-    }
-
-    /// What the base URL field shows when it's empty.
-    var baseURLPrompt: String {
-        switch self {
-        case .anthropic: "https://api.anthropic.com"
-        case .openAICompatible: "https://api.openai.com/v1"
-        }
-    }
-}
