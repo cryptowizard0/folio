@@ -126,6 +126,20 @@ Xcode 26.3 打的 Release、universal `Folio.app`，沙盒内，打开 1 万篇�
 
 剩下唯一明显的办法是把 Note 列表换成只为可见行建视图的 `NSTableView`（#11）。换了以后，启动后省约 10MB，切换 25 篇后省约 18MB（上表）：`List` 给 1 万行各建的记录没有了，表格只为屏幕上的二十来行建 cell，并且复用。每个 cell 里仍是 SwiftUI 的 `NoteRow`，样式不变。
 
+### 找相似 Note（`folio note related`，#32）
+
+只有 CLI 的索引带词项索引（`NoteIndex+Terms.swift`），App 的索引不变。`PerformanceTests` 里的「找相似 Note」那条测试用 CLI 的打开方式另建一份索引（`CLIIndex/`），和 App 那份分开。本机测得（机器同时有别的负载，数字偏高）：
+
+| 操作 | release | debug |
+|---|---|---|
+| `relatedNotes`（9 篇的中位数） | 0.11–0.3 秒 | 0.4 秒 |
+| 增量对账（没有改动）+ `relatedNotes`，即 `folio note related` 做的事 | 1.4–1.6 秒 | 1.8 秒 |
+| 没有索引时建索引（带词项索引） | 约 31 秒（同一轮里 App 的索引约 20 秒） | — |
+
+- 索引文件 67MB，App 的那份约 54MB。
+- 词项按 Note 存（主键 `(doc_id, term_id)`），不按词项建索引。最初按词项存（主键 `(term_id, doc_id)`）时，每写一篇 Note 都要改动散在各处的约 100 个页面，建索引要约 48 秒，是 App 的 3 倍；改成按 Note 存以后，每篇只在表尾追加。代价是查询时要扫两遍词项表（一遍算文档频率，一遍打分），1 万篇时约 0.1–0.3 秒。
+- `NLTokenizer` 只建一个、加锁复用：每篇新建一个要多花约 1.6 秒。
+
 ## 修掉的问题
 
 1. **建索引的耗时随 Note 数平方增长，每次保存都要扫一遍全部 Note**（`NoteIndex`）。`note_fts.path` 是 `UNINDEXED` 列，`DELETE FROM note_fts WHERE path = ?` 每次都扫描整个全文表。所以每次保存或重新索引一篇 **Note**，耗时都和 Vault 里的 Note 总数成正比。新迁移 `v3-ticket8-note-fts-rowid` 给 `note` 表加了 `fts_rowid`，按 rowid 删除全文行。迁移时会把旧索引里的对应关系补上，不用重建。效果：1 万篇建索引从 43.7 秒降到 14–15 秒（debug 下从 48 秒降到 19 秒）；保存从 O(n) 变成 O(1)，「从编辑过的 Note 切走」的 p95 从 26ms 降到 3.3ms。
