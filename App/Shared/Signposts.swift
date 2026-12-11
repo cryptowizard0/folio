@@ -3,7 +3,7 @@ import FolioCore
 import Foundation
 import os
 
-/// Points of Interest signposts for the performance check (ticket #8, docs/perf.md). They show up in the
+/// Points of Interest signposts for the performance check (ticket #8, docs/dev/perf.md). They show up in the
 /// "Points of Interest" track of Instruments' App Launch and Time Profiler templates, so the spec's numbers can be
 /// read off directly instead of being hunted for in a call tree:
 ///
@@ -11,7 +11,7 @@ import os
 ///   open, i.e. the user can pick a Note or press ⌘N.
 /// - **Ready to edit** (event, same moment): its message gives the time since the kernel started the process, the
 ///   cold-start figure (target ≤ 500 ms). Instruments' own "Process Creation" phase includes the time it takes to
-///   attach, so read the number from here; `log stream --signpost` shows it without Instruments (docs/perf.md).
+///   attach, so read the number from here; `log stream --signpost` shows it without Instruments (docs/dev/perf.md).
 /// - **Switch Note** (interval): from picking a Note in the list to its body being in the editor (Edit / Split) or
 ///   rendered in the preview (Preview), whichever shows first (target ≤ 50 ms).
 /// - **Preview render** (interval): Markdown → HTML → page updated, for every preview refresh.

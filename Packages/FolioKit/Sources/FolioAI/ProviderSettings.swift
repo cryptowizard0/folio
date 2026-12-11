@@ -1,6 +1,6 @@
 import Foundation
 
-/// One model service the user has set up in Settings (docs/ai.md §3.2): there can be several, even of the same kind.
+/// One model service the user has set up in Settings (docs/dev/ai.md §3.2): there can be several, even of the same kind.
 /// Its API key isn't part of it; that lives in an `APIKeyStore` under the same `id`.
 public struct ProviderConfig: Codable, Identifiable, Sendable, Hashable {
     public enum Kind: String, Codable, CaseIterable, Sendable {

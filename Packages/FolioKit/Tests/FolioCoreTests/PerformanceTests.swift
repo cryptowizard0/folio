@@ -5,7 +5,7 @@ import Synchronization
 
 /// Ticket #8: performance targets checked at the Vault interface on a 10,000-Note Vault made by
 /// `scripts/generate-vault.swift`. Off by default because building and indexing the Vault takes a while;
-/// run with `FOLIO_PERF=1 swift test --filter Performance` (CI sets `FOLIO_PERF=1`). See docs/perf.md.
+/// run with `FOLIO_PERF=1 swift test --filter Performance` (CI sets `FOLIO_PERF=1`). See docs/dev/perf.md.
 @Suite("性能（1 万篇 Note）", .serialized, .enabled(if: LargeVault.isEnabled, "set FOLIO_PERF=1 to run"))
 struct PerformanceTests {
     /// Spec #1 user story 55.

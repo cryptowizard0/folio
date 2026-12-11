@@ -1,6 +1,6 @@
 import Foundation
 
-/// The on-disk conventions of a Vault (docs/MVP.md §3.1). Paths inside the Vault are
+/// The on-disk conventions of a Vault (docs/dev/MVP.md §3.1). Paths inside the Vault are
 /// "/"-separated and relative to the Vault root, e.g. `Notebooks/工作/周报.md`.
 /// Public only for the folder names other tools (the CLI) look in without going through a `Vault`.
 public struct VaultLayout: Sendable {

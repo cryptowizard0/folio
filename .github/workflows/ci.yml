@@ -20,7 +20,7 @@ jobs:
       - name: FolioKit tests
         working-directory: Packages/FolioKit
         env:
-          FOLIO_PERF: "1" # also run the 10,000-Note performance tests (docs/perf.md)
+          FOLIO_PERF: "1" # also run the 10,000-Note performance tests (docs/dev/perf.md)
         run: swift test
 
       # Black-box tests of the folio CLI (spec #16): they run the built binary in a temporary HOME and Vault.
@@ -45,7 +45,7 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             CODE_SIGN_IDENTITY=- build
 
-      # Install size limit: 25 MB (raised from 15 MB when the folio CLI was bundled; see docs/perf.md). Measured on the universal Release .app.
+      # Install size limit: 25 MB (raised from 15 MB when the folio CLI was bundled; see docs/dev/perf.md). Measured on the universal Release .app.
       - name: Build Release app (universal)
         run: |
           set -o pipefail

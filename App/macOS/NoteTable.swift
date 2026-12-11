@@ -3,7 +3,7 @@ import SwiftUI
 import FolioCore
 
 /// The Note list as a view-based `NSTableView` (#11). SwiftUI's `List` kept a record per row for all 10,000 Notes
-/// of a large Vault (10–15 MB, docs/perf.md); a table makes cell views only for the rows on screen and reuses them.
+/// of a large Vault (10–15 MB, docs/dev/perf.md); a table makes cell views only for the rows on screen and reuses them.
 /// Each cell still draws the SwiftUI `NoteRow`.
 ///
 /// Selection follows `openNoteID`; picking a row (click or arrow keys) calls `store.select`. Notes are dragged out as

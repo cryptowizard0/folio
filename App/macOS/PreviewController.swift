@@ -5,7 +5,7 @@ import Observation
 import WebKit
 
 /// Owns the one preview `WKWebView`. It is created the first time a Note is shown in Preview or Split (not at
-/// launch: loading WebKit and starting its helper processes was most of a cold start, docs/perf.md) and is never
+/// launch: loading WebKit and starting its helper processes was most of a cold start, docs/dev/perf.md) and is never
 /// destroyed after that; switching Notes only swaps the content through JavaScript. Markdown is rendered with
 /// cmark-gfm off the main thread. Local images come through `FolioFileSchemeHandler`, resolved against the Note's
 /// folder.

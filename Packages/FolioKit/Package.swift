@@ -30,7 +30,7 @@ let package = Package(
         .target(name: "FolioReader", dependencies: [
             .product(name: "ZIPFoundation", package: "ZIPFoundation"),
         ]),
-        // Model access and the AI sidebar's conversation (docs/ai.md §3.2): Foundation only, it knows text, not Notes.
+        // Model access and the AI sidebar's conversation (docs/dev/ai.md §3.2): Foundation only, it knows text, not Notes.
         .target(name: "FolioAI"),
         .testTarget(name: "FolioCoreTests", dependencies: [
             "FolioCore",

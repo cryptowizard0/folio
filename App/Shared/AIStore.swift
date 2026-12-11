@@ -3,7 +3,7 @@ import Observation
 import FolioAI
 import FolioCore
 
-/// The AI sidebar's state (docs/ai.md §3.3, §3.5). FolioAI's `Conversation` holds the logic: what can be sent, the
+/// The AI sidebar's state (docs/dev/ai.md §3.3, §3.5). FolioAI's `Conversation` holds the logic: what can be sent, the
 /// snapshot, stopping, retrying, switching models, the overlong fallback. This is only the glue to the app: it feeds
 /// the conversation the open Note (the title draft, the Notebook's name, the in-memory body with unsaved edits and no
 /// front matter), the editor's selection, the download state, the view mode and the chosen provider; mirrors its state

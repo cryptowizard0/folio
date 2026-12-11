@@ -53,7 +53,7 @@ public enum ConversationError: Error, Sendable, Equatable {
     case provider(LLMError)
 }
 
-/// The AI sidebar's conversation about one note (docs/ai.md §3.3–3.5): everything about it that can be tested
+/// The AI sidebar's conversation about one note (docs/dev/ai.md §3.3–3.5): everything about it that can be tested
 /// without the app. The app's `AIStore` feeds it the note's text, the selection and the chosen provider, and shows
 /// its state; it calls `onChange` whenever that state changes.
 @MainActor

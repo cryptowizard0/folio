@@ -1,6 +1,6 @@
 import Foundation
 
-/// A model service the app talks to directly with the user's own API key (docs/ai.md §3.2).
+/// A model service the app talks to directly with the user's own API key (docs/dev/ai.md §3.2).
 ///
 /// Cancelling the task that iterates the stream ends the stream and the HTTP request under it, and the stream ends
 /// with `CancellationError`. Deliberately no tool calls, structured output or embeddings (ADR-0003).

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Title rules (docs/MVP.md §3.1): Title = file name without `.md`; illegal characters become `-`;
+/// Title rules (docs/dev/MVP.md §3.1): Title = file name without `.md`; illegal characters become `-`;
 /// a clash inside the same Notebook gets " 2", " 3", …; Untitled notes are named after the creation time.
 enum Titles {
     static let untitledPrefix = "无标题"

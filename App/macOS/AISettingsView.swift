@@ -1,7 +1,7 @@
 import SwiftUI
 import FolioAI
 
-/// Settings › AI (docs/ai.md §3.2, §3.6): the provider entries, the global default, and "Test connection".
+/// Settings › AI (docs/dev/ai.md §3.2, §3.6): the provider entries, the global default, and "Test connection".
 /// An entry is edited as a draft and stored on 「保存」; the connection test uses the draft, so it can be tried first.
 struct AISettingsView: View {
     @Environment(AIConfiguration.self) private var ai

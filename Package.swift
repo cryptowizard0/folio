@@ -35,7 +35,7 @@ let package = Package(
             // target's directory): the dev build reads Resources/Preview from the source tree (`AppResources`).
             path: "App"
         ),
-        // Ticket #8: times Vault-layer operations on a large Vault (docs/perf.md). Build with -c release.
+        // Ticket #8: times Vault-layer operations on a large Vault (docs/dev/perf.md). Build with -c release.
         .executableTarget(
             name: "FolioPerf",
             dependencies: [.product(name: "FolioCore", package: "FolioKit")],

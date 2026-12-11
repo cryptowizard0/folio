@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import FolioAI
 
-/// The model providers the user has set up and the global default (docs/ai.md §3.2, §3.6), for SwiftUI: an observable
+/// The model providers the user has set up and the global default (docs/dev/ai.md §3.2, §3.6), for SwiftUI: an observable
 /// mirror of FolioAI's `ProviderSettings`, which does the storing (entries in UserDefaults, API keys in
 /// `Application Support/Folio/AI Keys`, never in the Vault). One instance, shared by Settings and the AI sidebar, and so
 /// is the in-memory cache of each provider's model list (`ModelCatalog`).

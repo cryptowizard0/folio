@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where the API key of each provider entry is kept, keyed by the entry's `id` (docs/ai.md §3.6). Behind a protocol so
+/// Where the API key of each provider entry is kept, keyed by the entry's `id` (docs/dev/ai.md §3.6). Behind a protocol so
 /// the file can become a Keychain item once the app is signed with a team (no other code changes).
 public protocol APIKeyStore: Sendable {
     /// `nil` when no key is stored for this provider.
@@ -12,7 +12,7 @@ public protocol APIKeyStore: Sendable {
 }
 
 /// Keeps each key in its own file in a local folder: the folder `0700`, the files `0600`, both excluded from backups.
-/// Not the Keychain: an ad-hoc signed app would ask for the login password after every rebuild (docs/ai.md §3.6).
+/// Not the Keychain: an ad-hoc signed app would ask for the login password after every rebuild (docs/dev/ai.md §3.6).
 /// The folder must be local to this Mac and outside the Vault, which is synced.
 public struct FileAPIKeyStore: APIKeyStore {
     public let directory: URL

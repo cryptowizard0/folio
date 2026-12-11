@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import FolioAI
 
-/// The AI sidebar (read-only, docs/ai.md §3.3): an `.inspector` beside the open Note. The provider / model picker at
+/// The AI sidebar (read-only, docs/dev/ai.md §3.3): an `.inspector` beside the open Note. The provider / model picker at
 /// the top; the conversation in its own web view; the three ways in (总结, 解释选中文字, a question), send / stop and
 /// 「清空」 at the bottom. Stop stays there while a reply streams, even if the provider has just become unusable.
 /// Which of them can be used comes from the conversation (`AIStore` mirrors it).

@@ -55,7 +55,7 @@ final class AppStore {
     /// How the open Note is shown. New Notes open in Edit; existing ones in the mode last chosen on this Mac.
     private(set) var viewMode: ViewMode = ViewMode.lastChosen
     /// Changes whenever a different Note is opened or the open Note is closed, but not when the open Note is renamed,
-    /// moved or reloaded from disk. The AI sidebar's conversation lasts one session (docs/ai.md §3.5).
+    /// moved or reloaded from disk. The AI sidebar's conversation lasts one session (docs/dev/ai.md §3.5).
     private(set) var noteSession = 0
 
     private(set) var worker: VaultWorker?

@@ -44,7 +44,7 @@ targets:
         com.apple.security.files.bookmarks.app-scope: true
         # WKWebView (preview, EPUB reader) can't start its helper processes in the sandbox without this, even
         # for local pages: the preview stayed blank. The only requests Folio itself sends are the AI features' calls
-        # to the model service the user set up in Settings › AI, each one started by the user (docs/ai.md, ADR 0003).
+        # to the model service the user set up in Settings › AI, each one started by the user (docs/dev/ai.md, ADR 0003).
         # No ATS exceptions: services use HTTPS, and plain HTTP is only accepted for localhost (local models).
         com.apple.security.network.client: true
     info:

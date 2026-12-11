@@ -124,7 +124,7 @@ final class NoteIndex: Sendable {
         }
         migrator.registerMigration("v6-note-fts-rowid-index") { db in
             // Search joins its matches back to `note` through fts_rowid. Joining on path read every match's
-            // path out of note_fts first: half of a search that matches all 10,000 Notes (docs/perf.md).
+            // path out of note_fts first: half of a search that matches all 10,000 Notes (docs/dev/perf.md).
             try db.execute(sql: "CREATE INDEX note_fts_rowid ON note(fts_rowid)")
         }
         // New shared migrations go above this line.

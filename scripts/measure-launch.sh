@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Launches a built Folio.app once and prints its launch signposts: each "Launch step" and "Ready to edit", with the
-# time since the kernel started the process (docs/perf.md). For a cold start run `sudo purge` first.
+# time since the kernel started the process (docs/dev/perf.md). For a cold start run `sudo purge` first.
 #
 #   scripts/measure-launch.sh build/Build/Products/Release/Folio.app
 set -u

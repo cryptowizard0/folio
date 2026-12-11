@@ -15,7 +15,7 @@ import GRDB
 ///
 /// Postings are stored Note by Note (`PRIMARY KEY (doc_id, term_id)`), with no index by term: each Note's write
 /// then appends to the end of the table instead of touching a page per word, which kept indexing a
-/// 10,000-Note Vault from taking three times as long. A query scans the postings instead (docs/perf.md).
+/// 10,000-Note Vault from taking three times as long. A query scans the postings instead (docs/dev/perf.md).
 extension NoteIndex {
     static func registerTermMigrations(in migrator: inout DatabaseMigrator) {
         migrator.registerMigration("v7-ticket32-term-index") { db in
