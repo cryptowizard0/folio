@@ -206,6 +206,7 @@ public final class Conversation {
         generation += 1
         let request = ChatRequest(model: model, system: snapshot!.system, messages: history + [.user(text)],
                                   maxTokens: maxTokens)
+        let (provider, generation) = (provider, generation)
         let task = Task { await run(request, provider: provider, generation: generation, kind: kind,
                                     isFirstTurn: isFirstTurn) }
         self.task = task
