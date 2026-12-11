@@ -91,12 +91,15 @@ public final class Vault: Sendable {
     // MARK: - Notes
 
     /// The Notes in `scope`: Pinned Notes first, each group sorted by `order`. With `tags`, only the Notes whose
-    /// front matter has every one of them (compared case-insensitively).
+    /// front matter has every one of them (compared case-insensitively). With `modified`, only the Notes whose
+    /// modification time lies in that range.
     /// Served from the index (no Note file reads).
     public func notes(
-        in scope: NoteScope, sortedBy order: NoteOrder = .modified, taggedWith tags: Set<String> = []
+        in scope: NoteScope, sortedBy order: NoteOrder = .modified, taggedWith tags: Set<String> = [],
+        modified range: ModifiedRange = .any
     ) throws -> [Note] {
         var notes = try index.notes(in: scope)
+        if range != .any { notes = notes.filter { range.contains($0.modified) } }
         if !tags.isEmpty {
             let wanted = Set(tags.map { $0.lowercased() })
             notes = notes.filter { wanted.isSubset(of: Set($0.tags.map { $0.lowercased() })) }
