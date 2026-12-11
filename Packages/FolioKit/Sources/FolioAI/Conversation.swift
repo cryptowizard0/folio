@@ -70,6 +70,8 @@ public final class Conversation {
     /// Switching provider or model takes effect from the next message; the history goes along.
     public var provider: any LLMProvider
     public var model: String
+    /// The maximum output per reply; `nil` leaves it to the provider.
+    public var maxTokens: Int?
     public var onChange: (@MainActor () -> Void)?
 
     // MARK: State
@@ -192,7 +194,8 @@ public final class Conversation {
         append(.assistant, .reply, text: "", status: .streaming)
 
         generation += 1
-        let request = ChatRequest(model: model, system: snapshot!.system, messages: history + [.user(text)])
+        let request = ChatRequest(model: model, system: snapshot!.system, messages: history + [.user(text)],
+                                  maxTokens: maxTokens)
         let task = Task { await run(request, provider: provider, generation: generation, kind: kind,
                                     isFirstTurn: isFirstTurn) }
         self.task = task
