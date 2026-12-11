@@ -18,3 +18,4 @@
 - 唯一的例外是 `folio setup --copy`：给不跟随软链的 Agent 复制一份 Skill。复制件不随 `Folio.app` 升级，需要用户升级后重新运行 `folio setup --copy`；这是主动放弃「始终同版本」保证的选项，默认仍是软链。
 - `folio note edit --append` 按行追加（FolioCore 的 `NoteEdit.appendLine`）：正文末尾没有换行时先补一个，追加的文本不以换行结尾时再补一个，所以追加的内容总是独占一行，Agent 不必自己处理分隔符。FolioCore 的 `NoteEdit.append` 仍是原样拼接，CLI 不用它。这一点写在 `folio note edit --help` 和 Skill 里。
 - `FOLIO_TEST_ICLOUD_NOT_DOWNLOADED` / `FOLIO_TEST_ICLOUD_CONFLICTS` 两个测试钩子在 Release 版 `folio` 里同样生效：CI 会用同一套黑盒测试去跑 `Folio.app` 里的 Release 版 `folio`，若按 `#if DEBUG` 屏蔽，退出码 7 和 `status` 的 iCloud 计数就只能在 Debug 版上验证。钩子只改变「报告什么」（读 **Note** 报 `not_downloaded`、计数增加），从不改变写入什么，且只在 `CLIEnvironment.iCloudTestHooks` 一处读取。
+- 同理，`FOLIO_TEST_NOW`（ISO 8601 时间）在 Release 版里也生效：它固定 CLI 眼中的「现在」，让 `note list --modified-since 7d` 这类相对时长的黑盒测试不随运行时间变化。它只改变查询报告哪些 **Note**，从不改变写入什么，且只在 `CLIEnvironment.clock` 一处读取。
