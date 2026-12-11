@@ -150,7 +150,7 @@ final class AIStore {
         }
         if !isAvailable, isPresented { isPresented = false }
 
-        let note = NoteText(title: store.titleDraft, notebook: store.openNote?.notebook, body: store.body)
+        let note = NoteContext(title: store.titleDraft, notebook: store.openNote?.notebook, body: store.body)
         if conversation == nil, store.openNote != nil, let provider = makeProvider() {
             let conversation = Conversation(note: note, provider: provider.provider, model: provider.model)
             conversation.onChange = { [weak self, weak conversation] in

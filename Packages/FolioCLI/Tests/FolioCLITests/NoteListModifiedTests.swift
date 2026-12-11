@@ -99,6 +99,8 @@ struct NoteListModifiedTests {
         ["--modified-since", "7m"],
         ["--modified-since", "7"],
         ["--modified-since", "1.5d"],
+        ["--modified-since", "3y"],
+        ["--modified-before", "2026-12-32"],
         ["--modified-before", "2026-2-1"],
         ["--modified-before", "2026-02-30"],
         ["--modified-before", "2026/11/01"],

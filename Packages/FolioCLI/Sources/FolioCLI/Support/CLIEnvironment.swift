@@ -68,8 +68,8 @@ public struct CLIEnvironment: Sendable {
 
     /// "Now" and the local time zone (`TZ`), for reading relative durations and dates on the command line.
     /// Test hook: `FOLIO_TEST_NOW` (ISO 8601, `2026-11-08T12:00:00Z`) fixes "now" so the black-box tests don't depend
-    /// on when they run. Honoured in release builds too, like the iCloud hooks: it only changes which Notes a query
-    /// reports, never what is written.
+    /// on when they run. Honoured in release builds too, like the iCloud hooks (ADR 0002): it only changes which Notes a
+    /// query reports, never what is written, and it is read nowhere else.
     public var clock: VaultClock {
         if let text = value("FOLIO_TEST_NOW"), let now = try? Date(text, strategy: .iso8601) {
             return VaultClock { now }

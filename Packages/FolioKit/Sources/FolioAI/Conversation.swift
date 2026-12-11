@@ -1,7 +1,7 @@
 import Foundation
 
-/// The text of the note the AI sidebar is about. FolioAI doesn't know Notes: the app hands it plain text.
-public struct NoteText: Sendable, Equatable {
+/// The note the AI sidebar is about, as plain text: FolioAI doesn't read the Vault, the app hands it what it shows.
+public struct NoteContext: Sendable, Equatable {
     public var title: String
     /// `nil` for a note in the Inbox.
     public var notebook: String?
@@ -61,7 +61,7 @@ public final class Conversation {
     // MARK: Inputs, kept current by the app
 
     /// The note as it is now. The conversation keeps sending the snapshot taken at its first message.
-    public var note: NoteText
+    public var note: NoteContext
     /// The selected range of `note.body` (UTF-16, as text views report it). `nil` when nothing is selected.
     public var selection: NSRange?
     /// The view mode shows the editor (Edit, Split). In Preview the body is rendered in a web view, whose selection
@@ -89,9 +89,10 @@ public final class Conversation {
 
     public var isStreaming: Bool { messages.last?.status == .streaming }
 
-    /// The note's body has changed since the snapshot the conversation is using.
+    /// The note's body has changed since the snapshot the conversation is using. Only once the snapshot is fixed: until
+    /// an exchange has gone through, the next message takes a fresh one anyway.
     public var isNoteChangedSinceSnapshot: Bool {
-        guard let snapshot else { return false }
+        guard let snapshot, !history.isEmpty else { return false }
         return snapshot.note.body != note.body
     }
 
@@ -105,7 +106,7 @@ public final class Conversation {
     }
 
     private struct Snapshot {
-        var note: NoteText
+        var note: NoteContext
         var system: String
     }
 
@@ -115,7 +116,7 @@ public final class Conversation {
     private var generation = 0
     private var nextID = 0
 
-    public init(note: NoteText, provider: any LLMProvider, model: String) {
+    public init(note: NoteContext, provider: any LLMProvider, model: String) {
         self.note = note
         self.provider = provider
         self.model = model

@@ -3,8 +3,9 @@ import SwiftUI
 import FolioAI
 
 /// The AI sidebar (read-only, docs/ai.md §3.3): an `.inspector` beside the open Note. The provider / model picker at
-/// the top; the conversation in its own web view; the three ways in (总结, 解释选中文字, a question) and stop / clear at
-/// the bottom. Which of them can be used comes from the conversation (`AIStore` mirrors it).
+/// the top; the conversation in its own web view; the three ways in (总结, 解释选中文字, a question), send / stop and
+/// 「清空」 at the bottom. Stop stays there while a reply streams, even if the provider has just become unusable.
+/// Which of them can be used comes from the conversation (`AIStore` mirrors it).
 struct AISidebarView: View {
     @Environment(AIStore.self) private var ai
     @Environment(\.openSettings) private var openSettings
@@ -36,9 +37,9 @@ struct AISidebarView: View {
                 Divider()
                 if let problem = ai.providerProblem {
                     providerProblem(problem)
-                } else {
-                    controls
                 }
+                // Always shown, even when the provider just became unusable: a reply in progress can still be stopped.
+                controls
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -50,15 +51,6 @@ struct AISidebarView: View {
         HStack(spacing: 8) {
             ModelPicker(openAISettings: openAISettings)
             Spacer(minLength: 0)
-            Button {
-                ai.clear()
-            } label: {
-                Label("清空", systemImage: "trash")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .help("清空对话")
-            .disabled(ai.messages.isEmpty)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -93,17 +85,21 @@ struct AISidebarView: View {
 
     // MARK: Controls
 
+    /// Sending needs a usable provider; stopping and clearing never do.
+    private var canSend: Bool { ai.providerProblem == nil }
+
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Button("总结") { ai.summarize() }
-                    .disabled(!ai.canSummarize)
+                    .disabled(!canSend || !ai.canSummarize)
                 Button("解释选中文字") { ai.explainSelection() }
-                    .disabled(!ai.canExplainSelection)
+                    .disabled(!canSend || !ai.canExplainSelection)
                     .help("在编辑或分栏模式下选中正文里的文字")
                 Spacer(minLength: 0)
                 if ai.canRetry {
                     Button("重试") { ai.retry() }
+                        .disabled(!canSend)
                 }
             }
             .controlSize(.small)
@@ -112,7 +108,14 @@ struct AISidebarView: View {
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(1 ... 6)
                     .onSubmit(send)
-                    .disabled(!ai.canAsk)
+                    .disabled(!canSend || !ai.canAsk)
+                Button {
+                    ai.clear()
+                } label: {
+                    Label("清空", systemImage: "trash")
+                }
+                .help("清空对话")
+                .disabled(ai.messages.isEmpty)
                 if ai.isStreaming {
                     Button {
                         ai.stop()
@@ -125,7 +128,7 @@ struct AISidebarView: View {
                         Label("发送", systemImage: "arrow.up.circle.fill")
                     }
                     .help("发送")
-                    .disabled(!ai.canAsk || question.allSatisfy(\.isWhitespace))
+                    .disabled(!canSend || !ai.canAsk || question.allSatisfy(\.isWhitespace))
                 }
             }
             .labelStyle(.iconOnly)
@@ -136,7 +139,7 @@ struct AISidebarView: View {
     }
 
     private func send() {
-        if ai.ask(question) { question = "" }
+        if canSend, ai.ask(question) { question = "" }
     }
 
     private func providerProblem(_ problem: String) -> some View {
@@ -147,7 +150,8 @@ struct AISidebarView: View {
             Button("打开 AI 设置…", action: openAISettings)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
     }
 
     // MARK: Setup

@@ -54,31 +54,32 @@ struct NoteMget: ParsableCommand {
         }
     }
 
-    private func read(_ id: String, in session: VaultSession) throws -> Note {
+    private func read(_ id: String, in session: VaultSession) throws -> Entry {
         let located = try session.vault.locate(.id(NoteID(path: id)))
         let contents = try session.vault.contents(of: located)
-        var note = NoteGet.Result(note: NotePayload(contents.note), revision: contents.revision, raw: false)
+        var result = NoteGet.Result(note: NotePayload(contents.note), revision: contents.revision, raw: false)
         if outline {
-            note.outline = NoteLines(contents.body).outline
-            return Note(note)
+            result.outline = NoteLines(contents.body).outline
+            return Entry(result)
         }
         guard let maxChars, contents.body.count > maxChars else {
-            note.content = contents.body
-            return Note(note)
+            result.content = contents.body
+            return Entry(result)
         }
-        note.content = String(contents.body.prefix(maxChars))
-        return Note(note, totalChars: contents.body.count)
+        result.content = String(contents.body.prefix(maxChars))
+        return Entry(result, totalChars: contents.body.count)
     }
 
     /// One Note as `note get --json` prints it; one cut by `--max-chars` also has `truncated: true` and the
     /// body's full length in characters, `totalChars`.
-    struct Note: Encodable {
-        let note: NoteGet.Result
+    struct Entry: Encodable {
+        /// What `note get` would print for the Note.
+        let result: NoteGet.Result
         /// Set only when the body was cut.
         var totalChars: Int?
 
-        init(_ note: NoteGet.Result, totalChars: Int? = nil) {
-            self.note = note
+        init(_ result: NoteGet.Result, totalChars: Int? = nil) {
+            self.result = result
             self.totalChars = totalChars
         }
 
@@ -86,20 +87,20 @@ struct NoteMget: ParsableCommand {
 
         /// `==> id <==`, then the body (or outline), then a `[truncated: …]` line if it was cut.
         var human: String {
-            var text = "==> \(note.note.id) <==\n"
-            if let outline = note.outline {
+            var text = "==> \(result.note.id) <==\n"
+            if let outline = result.outline {
                 text += outline.map { $0.humanLine + "\n" }.joined()
-            } else if let content = note.content, !content.isEmpty {
+            } else if let content = result.content, !content.isEmpty {
                 text += content.hasSuffix("\n") ? content : content + "\n"
             }
-            if let totalChars, let content = note.content {
+            if let totalChars, let content = result.content {
                 text += "[truncated: \(content.count) of \(totalChars) characters]\n"
             }
             return text
         }
 
         func encode(to encoder: any Encoder) throws {
-            try note.encode(to: encoder)
+            try result.encode(to: encoder)
             guard let totalChars else { return }
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(true, forKey: .truncated)
@@ -108,7 +109,7 @@ struct NoteMget: ParsableCommand {
     }
 
     struct Result: Encodable {
-        var notes: [Note] = []
+        var notes: [Entry] = []
         /// Each Note that couldn't be read, with the id as given.
         var errors: [(id: String, error: CLIError)] = []
 

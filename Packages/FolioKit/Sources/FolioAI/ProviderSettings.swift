@@ -26,7 +26,34 @@ public struct ProviderConfig: Codable, Identifiable, Sendable, Hashable {
     }
 }
 
+/// What differs between the kinds of provider, in one place for Settings, the sidebar and `makeProvider`.
 extension ProviderConfig.Kind {
+    /// The kind's name in the app; also a new entry's name until the user changes it.
+    public var displayName: String {
+        switch self {
+        case .anthropic: "Anthropic"
+        case .openAICompatible: "OpenAI 兼容"
+        }
+    }
+
+    /// Where requests go when the entry's base URL is left empty; `nil` when it must be given.
+    public var defaultBaseURL: URL? {
+        switch self {
+        case .anthropic: AnthropicProvider.defaultBaseURL
+        case .openAICompatible: nil
+        }
+    }
+
+    public var requiresBaseURL: Bool { defaultBaseURL == nil }
+
+    /// What the base URL field shows when it's empty: the default, or a typical one.
+    public var baseURLPlaceholder: String {
+        defaultBaseURL?.absoluteString ?? "https://api.openai.com/v1"
+    }
+
+    /// Anthropic always wants a key; OpenAI-compatible services may not (a local model).
+    public var requiresAPIKey: Bool { self == .anthropic }
+
     /// Common model IDs offered next to the model field; any other ID can be typed (services list their models in
     /// different formats, so nothing is fetched).
     public var modelPresets: [String] {

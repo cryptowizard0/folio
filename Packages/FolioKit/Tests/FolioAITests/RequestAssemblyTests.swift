@@ -30,7 +30,7 @@ struct RequestAssemblyTests {
     @Test("Inbox 里的 Note 没有 Notebook 行")
     func anInboxNoteHasNoNotebookLine() async {
         let transport = FakeTransport([.sse(Recording.anthropic(["好"]))])
-        let conversation = anthropicConversation(transport, note: NoteText(title: "随手记", notebook: nil, body: "买牛奶"))
+        let conversation = anthropicConversation(transport, note: NoteContext(title: "随手记", notebook: nil, body: "买牛奶"))
 
         await conversation.summarize()?.value
 
@@ -70,7 +70,7 @@ struct RequestAssemblyTests {
     func selectionRangesAreUTF16() async {
         let body = "👍🏻 很好的 idea"
         let transport = FakeTransport([.sse(Recording.anthropic(["好"]))])
-        let conversation = anthropicConversation(transport, note: NoteText(title: "t", notebook: nil, body: body))
+        let conversation = anthropicConversation(transport, note: NoteContext(title: "t", notebook: nil, body: body))
         conversation.selection = (body as NSString).range(of: "idea")
 
         await conversation.explainSelection()?.value
@@ -120,6 +120,20 @@ struct RequestAssemblyTests {
 
         #expect(transport.sent(1).system == transport.sent(0).system)
         #expect(!transport.sent(1).system.contains("全部重写了。"))
+    }
+
+    @Test("快照：还没有一轮成功时改了正文，不报告正文已修改，下一条消息用最新的正文")
+    func noChangeIsReportedBeforeTheSnapshotIsFixed() async {
+        let transport = FakeTransport([.failure(URLError(.notConnectedToInternet)), .sse(Recording.anthropic(["好"]))])
+        let conversation = anthropicConversation(transport)
+
+        await conversation.summarize()?.value
+        conversation.note.body = "全部重写了。"
+        #expect(!conversation.isNoteChangedSinceSnapshot)
+
+        await conversation.retry()?.value
+        #expect(transport.sent(1).system.contains("全部重写了。"))
+        #expect(!conversation.isNoteChangedSinceSnapshot)
     }
 
     @Test("清空：对话和快照都丢掉，下一条消息用最新的正文")

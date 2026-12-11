@@ -35,7 +35,7 @@ struct AvailabilityTests {
     @Test("正文为空或只有空白时只有自由提问可用", arguments: ["", "  \n\t\n "])
     func onlyAskingIsAvailableForABlankBody(body: String) async {
         let transport = FakeTransport([.sse(Recording.anthropic(["可以这样开头……"]))])
-        let conversation = anthropicConversation(transport, note: NoteText(title: "新想法", notebook: nil, body: body))
+        let conversation = anthropicConversation(transport, note: NoteContext(title: "新想法", notebook: nil, body: body))
         conversation.selection = NSRange(location: 0, length: (body as NSString).length)
 
         #expect(!conversation.canSummarize)
@@ -52,7 +52,7 @@ struct AvailabilityTests {
     ] as [NSRange?])
     func explainingNeedsASelection(selection: NSRange?) {
         let conversation = anthropicConversation(FakeTransport([]),
-                                                 note: NoteText(title: "t", notebook: nil, body: "第一句话。 第二句话。"))
+                                                 note: NoteContext(title: "t", notebook: nil, body: "第一句话。 第二句话。"))
         conversation.selection = selection
 
         #expect(!conversation.canExplainSelection)

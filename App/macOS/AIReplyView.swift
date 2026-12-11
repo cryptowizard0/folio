@@ -157,16 +157,7 @@ struct AIReplyView: NSViewRepresentable {
             _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
         ) {
-            if navigationAction.navigationType == .other, navigationAction.targetFrame?.isMainFrame != false,
-               navigationAction.request.url == Self.pageURL {
-                decisionHandler(.allow)
-                return
-            }
-            if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
-               ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
-                NSWorkspace.shared.open(url)
-            }
-            decisionHandler(.cancel)
+            decisionHandler(FolioFileSchemeHandler.policy(for: navigationAction, page: Self.pageURL))
         }
     }
 }

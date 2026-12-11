@@ -28,8 +28,7 @@ struct NoteRelated: ParsableCommand {
         let session = try global.openVault()
         // Sync once, before a Title-only lookup (which would otherwise sync itself).
         try session.sync(unless: address.lookup.sync)
-        let id = try session.vault.locate(address.id.map { .id(NoteID(path: $0)) }
-            ?? .title(address.lookup.title ?? "", notebook: address.lookup.notebook))
+        let id = try address.locate(in: session, synced: true)
         let related = try session.vault.relatedNotes(to: id, limit: limit).map(Candidate.init)
         try global.output.emit(Result(note: NotePayload.Reference(id), notes: related)) {
             related.map { candidate in

@@ -54,7 +54,7 @@ App 里的 AI **不做**：工具调用循环、跨 Note 的检索和问答、�
 | AI 侧栏视图 | `App/Shared/AISidebarView.swift`；回复的 WebView 是 `App/macOS/AIReplyView.swift` + `Resources/Preview/ai.html` | 用 `.inspector` 实现的右侧栏，显示 Markdown 结果和对话 | AIStore、FolioEditor |
 | 设置页 | `App/macOS/SettingsView.swift` 的「AI」标签（`AISettingsView.swift`） | 管理 Provider 列表、填模型 ID、选全局默认 Provider + 模型、测试连接、保存密钥 | FolioAI、AIConfiguration |
 
-`FolioAI` 不依赖 `FolioCore`：模型接入层不认识 **Note**，只处理文本。**Note** 和模型之间的对接放在 App 层的 `AIStore` 里。
+`FolioAI` 不依赖 `FolioCore`：各家 Provider 只处理文本，不认识 **Note**。侧栏的 `Conversation` 拿到的也只是一份纯文本的 **Note** 上下文（`NoteContext`：Title、**Notebook** 名称、正文）和选区，不碰 Vault 里的文件。从打开的 **Note** 取出这些文本、跟着 **Note** 的生命周期取消和清空，放在 App 层的 `AIStore` 里。
 
 ### 3.2 FolioAI：模型接入层
 
