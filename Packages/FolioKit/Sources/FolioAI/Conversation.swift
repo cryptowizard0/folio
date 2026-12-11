@@ -89,9 +89,10 @@ public final class Conversation {
 
     public var isStreaming: Bool { messages.last?.status == .streaming }
 
-    /// The note's body has changed since the snapshot the conversation is using.
+    /// The note's body has changed since the snapshot the conversation is using. Only once the snapshot is fixed: until
+    /// an exchange has gone through, the next message takes a fresh one anyway.
     public var isNoteChangedSinceSnapshot: Bool {
-        guard let snapshot else { return false }
+        guard let snapshot, !history.isEmpty else { return false }
         return snapshot.note.body != note.body
     }
 

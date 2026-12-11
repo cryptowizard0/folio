@@ -122,6 +122,20 @@ struct RequestAssemblyTests {
         #expect(!transport.sent(1).system.contains("全部重写了。"))
     }
 
+    @Test("快照：还没有一轮成功时改了正文，不报告正文已修改，下一条消息用最新的正文")
+    func noChangeIsReportedBeforeTheSnapshotIsFixed() async {
+        let transport = FakeTransport([.failure(URLError(.notConnectedToInternet)), .sse(Recording.anthropic(["好"]))])
+        let conversation = anthropicConversation(transport)
+
+        await conversation.summarize()?.value
+        conversation.note.body = "全部重写了。"
+        #expect(!conversation.isNoteChangedSinceSnapshot)
+
+        await conversation.retry()?.value
+        #expect(transport.sent(1).system.contains("全部重写了。"))
+        #expect(!conversation.isNoteChangedSinceSnapshot)
+    }
+
     @Test("清空：对话和快照都丢掉，下一条消息用最新的正文")
     func clearingStartsOverWithTheCurrentBody() async {
         let transport = FakeTransport([.sse(Recording.anthropic(["好"])), .sse(Recording.anthropic(["好"]))])
