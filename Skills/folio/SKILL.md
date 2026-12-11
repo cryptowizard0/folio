@@ -36,13 +36,13 @@ Use these with the user and in commands; the user may say the Chinese names.
 - Flags and values: `folio <command> --help` is the source of truth. Check it before guessing.
 - Pass any text you write (body, append, replacement) on stdin: `--body-stdin` or `--append-stdin` with a quoted heredoc (`<<'EOF'`), so backticks, `$` and quotes reach the Note unchanged.
 - To change an existing Note: `folio note get <id> --json`, take its `revision`, then `folio note edit <id> ... --if-match <revision>`. Prefer `--append` or `--replace` over rewriting the whole body.
-- Several queries in a row: run `folio sync` once, then pass `--no-sync` to the rest.
+- Several queries in a row: run `folio sync` once, then pass `--no-sync` to the rest (`note mget` reads the files directly and takes no `--no-sync`).
 - Find a Note by id, or by `--notebook <name> --title <title>`. `--title` alone looks across the whole Vault.
 - **Confirm before risky changes.** For `note edit` that rewrites the whole body or uses `--replace-all`, `note move`, `note delete`, `notebook delete` and `book delete`: run it with `--dry-run`, show the user what will happen, and run it for real once they agree. Empty the Trash only when the user asks for exactly that: `folio trash empty --dry-run`, show the list, then `--confirm` after they agree.
 
 ## When folio fails
 
-Errors come on stderr as `{"error": {"code", "message", "hint", …}}`. Read `hint` first.
+Errors come on stderr as `{"error": {"code", "message", "hint", …}}`. Read `hint` first. `note mget` is the exception: it lists each Note it couldn't read in `errors` on stdout, with the same fields plus `id`.
 
 | Exit | code | What to do |
 |---|---|---|
@@ -54,6 +54,7 @@ Errors come on stderr as `{"error": {"code", "message", "hint", …}}`. Read `hi
 | 7 | `not_downloaded` | iCloud hasn't downloaded that file yet. Tell the user; opening it in Folio or Finder downloads it. Retry after. |
 | 8 | `protected` | Inbox can't be renamed or deleted. Tell the user. |
 | 9 | `permission_denied` / `io_error` | macOS denied access (the user can allow the terminal under Privacy & Security → Files and Folders), or another folio held the index: retry once. |
+| 10 | `partial` | Only from `note mget`: some Notes were read, the rest are in `errors`. Use what was read, handle each error by its own `code` as in this table, and tell the user which Notes are missing. When none could be read, the exit code is the first error's instead. |
 | 1 | `internal_error` | Report the message to the user. |
 
 ## Workflows
