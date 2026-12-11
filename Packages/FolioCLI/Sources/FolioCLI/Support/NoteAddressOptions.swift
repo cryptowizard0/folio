@@ -24,8 +24,9 @@ public struct NoteAddressOptions: ParsableArguments {
     }
 
     /// Finds the Note, syncing first only for a Title-only address (unless `--no-sync`).
-    public func locate(in session: VaultSession) throws -> NoteID {
-        try lookup.locate(id: id, in: session)
+    /// - Parameter synced: The command has already synced (a global query does), so the lookup needn't again.
+    public func locate(in session: VaultSession, synced: Bool = false) throws -> NoteID {
+        try lookup.locate(id: id, in: session, synced: synced)
     }
 }
 
@@ -55,10 +56,10 @@ public struct NoteTitleLookupOptions: ParsableArguments {
     }
 
     /// The Note named by `id`, or else by these options. Only a Title-only lookup needs the index, so only it
-    /// syncs first (unless `--no-sync`).
-    public func locate(id: String?, in session: VaultSession) throws -> NoteID {
+    /// syncs first (unless `--no-sync`, or the command has `synced` already).
+    public func locate(id: String?, in session: VaultSession, synced: Bool = false) throws -> NoteID {
         if let id { return try session.vault.locate(.id(NoteID(path: id))) }
-        if notebook == nil { try session.sync(unless: sync) }
+        if notebook == nil, !synced { try session.sync(unless: sync) }
         return try session.vault.locate(.title(title ?? "", notebook: notebook))
     }
 }
