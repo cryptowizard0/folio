@@ -4,7 +4,7 @@ import Testing
 
 /// Replays recorded HTTP responses in order and records every request it was sent. Never touches the network.
 final class FakeTransport: HTTPTransport, @unchecked Sendable {
-    enum Reply {
+    enum Reply: Sendable {
         /// A complete response; the body is delivered in chunks of `chunkSize` bytes (to exercise split lines and
         /// split UTF-8 characters).
         case response(status: Int, headers: [String: String], body: String, chunkSize: Int)

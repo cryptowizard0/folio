@@ -4,12 +4,14 @@ import Foundation
 public struct AnthropicProvider: LLMProvider {
     /// Sent when the request doesn't say: every current Claude model accepts it.
     public static let defaultMaxTokens = 4096
+    /// Anthropic's own API. Other base URLs (gateways) go up to where `v1/messages` follows.
+    public static let defaultBaseURL = URL(string: "https://api.anthropic.com")!
 
     private let apiKey: String
     private let baseURL: URL
     private let transport: any HTTPTransport
 
-    public init(apiKey: String, baseURL: URL = URL(string: "https://api.anthropic.com")!,
+    public init(apiKey: String, baseURL: URL = defaultBaseURL,
                 transport: any HTTPTransport = URLSessionTransport()) {
         self.apiKey = apiKey
         self.baseURL = baseURL
