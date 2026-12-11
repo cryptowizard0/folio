@@ -66,12 +66,8 @@ public struct Output: Sendable {
         let error: CLIError
 
         func encode(to encoder: any Encoder) throws {
-            var fields = error.details
-            fields["code"] = .string(error.code.rawValue)
-            fields["message"] = .string(error.message)
-            fields["hint"] = error.hint.map(JSONValue.string) ?? .null
             var container = encoder.singleValueContainer()
-            try container.encode(["error": JSONValue.object(fields)])
+            try container.encode(["error": JSONValue.object(error.jsonFields)])
         }
     }
 }
