@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "FolioCore", targets: ["FolioCore"]),
         .library(name: "FolioEditor", targets: ["FolioEditor"]),
         .library(name: "FolioReader", targets: ["FolioReader"]),
+        .library(name: "FolioAI", targets: ["FolioAI"]),
     ],
     dependencies: [
         // swift-cmark has no semver tags. Pinned to a revision of its `gfm` branch (not `branch: "gfm"`)
@@ -29,10 +30,13 @@ let package = Package(
         .target(name: "FolioReader", dependencies: [
             .product(name: "ZIPFoundation", package: "ZIPFoundation"),
         ]),
+        // Model access and the AI sidebar's conversation (docs/ai.md §3.2): Foundation only, it knows text, not Notes.
+        .target(name: "FolioAI"),
         .testTarget(name: "FolioCoreTests", dependencies: [
             "FolioCore",
             .product(name: "ZIPFoundation", package: "ZIPFoundation"), // builds EPUB fixtures
         ]),
+        .testTarget(name: "FolioAITests", dependencies: ["FolioAI"]),
         .testTarget(name: "FolioEditorTests", dependencies: ["FolioEditor"]),
         .testTarget(name: "FolioReaderTests", dependencies: ["FolioReader"], resources: [.copy("Fixtures")]), // sample EPUBs
     ]
