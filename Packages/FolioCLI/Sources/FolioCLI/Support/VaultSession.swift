@@ -20,8 +20,9 @@ public struct VaultSession {
         let location = try VaultDiscovery(environment: environment).locate(flag: vaultFlag)
         let indexURL = environment.indexURL(for: location.url)
         try FileManager.default.createDirectory(at: indexURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // The CLI's index also keeps the term index (for `note related`); Folio.app's doesn't.
         let vault = try Vault.openExisting(
-            at: location.url, indexURL: indexURL, downloads: environment.iCloud(for: location.url))
+            at: location.url, indexURL: indexURL, downloads: environment.iCloud(for: location.url), indexesTerms: true)
         return VaultSession(vault: vault, location: location, indexURL: indexURL, environment: environment, output: output)
     }
 
