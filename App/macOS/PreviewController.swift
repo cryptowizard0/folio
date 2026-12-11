@@ -154,16 +154,6 @@ final class PreviewController: NSObject, WKNavigationDelegate {
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
     ) {
-        guard navigationAction.navigationType == .other, navigationAction.targetFrame?.isMainFrame != false,
-              navigationAction.request.url == FolioFileSchemeHandler.pageURL
-        else {
-            if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
-               ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
-                NSWorkspace.shared.open(url)
-            }
-            decisionHandler(.cancel)
-            return
-        }
-        decisionHandler(.allow)
+        decisionHandler(FolioFileSchemeHandler.policy(for: navigationAction, page: FolioFileSchemeHandler.pageURL))
     }
 }

@@ -7,34 +7,8 @@
 window.folioAI = (() => {
   const conversation = () => document.getElementById("conversation");
 
-  // Highlighted HTML of code blocks seen before (keyed by language + source): replies are re-rendered while they
-  // stream, and only new or changed blocks need highlighting again.
-  const highlighted = new Map();
-  const maxCached = 200;
-
-  function highlightCode(root) {
-    for (const code of root.querySelectorAll("pre > code")) {
-      const language = (/(?:^|\s)language-([\w+#.-]+)/.exec(code.className) || [])[1] || "";
-      const key = language + "\n" + code.textContent;
-      let html = highlighted.get(key);
-      if (html === undefined) {
-        html = highlightSource(code.textContent, language);
-        if (highlighted.size >= maxCached) highlighted.clear();
-        highlighted.set(key, html);
-      }
-      code.innerHTML = html;
-      code.classList.add("hljs");
-    }
-  }
-
-  function highlightSource(source, language) {
-    try {
-      if (language && window.hljs && window.hljs.getLanguage(language)) {
-        return window.hljs.highlight(source, { language, ignoreIllegals: true }).value;
-      }
-    } catch (_) { /* fall through */ }
-    return source.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
+  // highlight-code.js: replies are re-rendered while they stream.
+  const highlightCode = window.folioCodeHighlighter(200);
 
   const dropped = "script, iframe, frame, frameset, object, embed, applet, video, audio, source, track, picture, " +
     "link, meta, base, style, form, svg, math, canvas, portal";
