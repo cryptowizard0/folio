@@ -89,7 +89,7 @@ public enum LLMError: Error {
 - **兼容性约定**：
   - `OpenAICompatibleProvider` 仅在显式提供 `maxTokens` 时发送该字段，且默认不强制附加 `stream_options: {"include_usage": true}`（避免部分兼容网关返回 400）。
   - 第一版不展示思考过程：解析 SSE 时显式忽略 Anthropic `thinking` block 和 OpenAI 兼容端的 `reasoning_content` 字段，避免报错或混入正文。
-  - 设置页支持维护多个 Provider 条目（每条有独立 `id`、名称、类型、base URL、默认模型 ID），模型 ID 手动输入（可附常用预设，不依赖各家格式不统一的 `/v1/models`），并提供「测试连接」按钮。
+  - 设置页支持维护多个 Provider 条目（每条有独立 `id`、名称、类型、base URL、默认模型 ID），模型列表从服务商动态获取（OpenAI 兼容端 `GET {base URL}/models`，Anthropic `GET /v1/models` 并翻页；只发凭据、不发 Note 内容；只缓存在内存里，条目的 key、base URL 或类型变了就作废；设置页选中条目或保存时获取，另有「刷新」，侧栏打开模型菜单时获取；新条目第一次取到列表时若未填默认模型就填第一个），也可以手动输入模型 ID，当前配置或选中的模型总会出现在菜单里，并提供「测试连接」按钮。
   - **一次请求用哪个模型**：设置页选一个全局默认（Provider + 模型）；侧栏顶部有选择器可以临时切换，从下一条消息起生效，已有的对话历史保留并发给新模型。
 - **取消**：取消调用方的 `Task`，就会终止这个流和底下的 `URLSession` 请求，并以标准 `CancellationError` 结束。
 - **测试**：HTTP 传输层可以注入。单测回放录好的 SSE 响应，不需要联网；各家的错误码都映射到 `LLMError`，畸形 SSE/JSON 映射为 `invalidResponse`。
