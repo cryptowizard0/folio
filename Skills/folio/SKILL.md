@@ -1,6 +1,6 @@
 ---
 name: folio
-description: Read and change the user's Folio notes and books with the `folio` CLI. Use when the user mentions Folio, or their notes, Notebooks or Inbox (笔记、笔记本、收件箱): search or read notes, save something as a note, append to or edit a note, organize or clean up the Inbox, move, rename, pin or delete notes, restore from the Trash (废纸篓), or check what they are reading on the Bookshelf (书架).
+description: Read and change the user's Folio notes and books with the `folio` CLI. Use when the user mentions Folio, or their notes, Notebooks or Inbox (笔记、笔记本、收件箱): search or read notes, summarize recent notes or across several notes (总结最近的笔记、跨笔记总结), find connections between notes (找笔记之间的联系), save something as a note, append to or edit a note, organize or clean up the Inbox, move, rename, pin or delete notes, restore from the Trash (废纸篓), or check what they are reading on the Bookshelf (书架).
 ---
 
 # Folio
@@ -61,7 +61,9 @@ Errors come on stderr as `{"error": {"code", "message", "hint", …}}`. Read `hi
 
 Load the one the task needs:
 
-- Finding and reading Notes, long Notes, tags → [references/find-and-read.md](references/find-and-read.md)
+- Finding and reading Notes, long Notes, tags, Notes modified in a time range, reading several at once (`note mget`), similar Notes (`note related`) → [references/find-and-read.md](references/find-and-read.md)
+- Summarizing: recent Notes ("what did I write this week"), or what several Notes say → [references/summarize.md](references/summarize.md)
+- Connections: which Notes relate to a Note, or how several Notes are linked → [references/connections.md](references/connections.md)
 - Saving new Notes, appending, editing, adding images → [references/write-and-edit.md](references/write-and-edit.md)
 - Organizing: Inbox clean-up, moving, renaming, pinning, Notebooks, deleting, the Trash → [references/organize.md](references/organize.md)
 - Books: what the user is reading, Reading position, importing → [references/books.md](references/books.md)
