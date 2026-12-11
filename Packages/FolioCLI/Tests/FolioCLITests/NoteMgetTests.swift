@@ -86,6 +86,43 @@ struct NoteMgetTests {
         }
     }
 
+    // MARK: - Human-readable
+
+    @Test("人类可读：每篇以 ==> id <== 开头、篇与篇之间空一行，截断的注明截到多少、原本多少；失败的写到 stderr")
+    func humanReadable() throws {
+        let s = try sandbox()
+        let missing = "Notebooks/工作/没有.md"
+
+        let r = try s.run("note", "mget", Self.weekly, missing, Self.diary, "--max-chars", "14")
+
+        #expect(r.exitCode == 10, "\(r)")
+        #expect(r.stdout == """
+            ==> Notebooks/工作/周报.md <==
+            # 周报
+
+            本周完成了 CL
+            [truncated: 14 of 31 characters]
+
+            ==> Notebooks/个人/日记.md <==
+            # 日记
+
+            今天天气不错。
+
+            """)
+        #expect(r.stderr.contains("error: \(missing): No Note at '\(missing)'."), "\(r)")
+        #expect(r.stderr.contains("hint: "))
+    }
+
+    @Test("人类可读的 --outline：每篇一段，和 note get --outline 的格式一样")
+    func outlineHumanReadable() throws {
+        let s = try sandbox()
+
+        let r = try s.run("note", "mget", Self.weekly, Self.diary, "--outline")
+
+        #expect(r.exitCode == 0, "\(r)")
+        #expect(r.stdout == "==> \(Self.weekly) <==\n1  # 周报\n5    ## 下周\n\n==> \(Self.diary) <==\n1  # 日记\n")
+    }
+
     // MARK: - Failures
 
     /// What `note get <id> --json` reports on stderr for `id`, with `id` added: what mget puts in `errors`.

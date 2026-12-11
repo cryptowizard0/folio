@@ -6,7 +6,13 @@ import FolioCore
 struct NoteMget: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "mget",
-        abstract: "Read several Notes at once, by NoteID.")
+        abstract: "Read several Notes at once, by NoteID.",
+        discussion: """
+            Prints {"notes": [...], "errors": [...]}: each Note as 'folio note get --json' prints it, in the order \
+            given; each Note that couldn't be read as {id, code, message, hint, …}. A failed Note doesn't stop the others. \
+            Exit code: 0 if every Note was read, 10 (partial) if some were, otherwise the first error's code. \
+            --max-chars and --outline line numbers are of the body, front matter excluded.
+            """)
 
     @OptionGroup var global: GlobalOptions
 
@@ -37,7 +43,12 @@ struct NoteMget: ParsableCommand {
                 result.errors.append((id, failure))
             }
         }
-        try global.output.emit(result) { result.notes.compactMap(\.note.content).joined(separator: "\n") }
+        try global.output.emit(result) { result.notes.map(\.human).joined(separator: "\n") }
+        if !global.output.json {
+            for (id, error) in result.errors {
+                global.output.report(CLIError(error.code, "\(id): \(error.message)", hint: error.hint, details: error.details))
+            }
+        }
         if let first = result.errors.first?.error {
             throw ExitCode(result.notes.isEmpty ? first.code.exitCode : ErrorCode.partial.exitCode)
         }
@@ -72,6 +83,20 @@ struct NoteMget: ParsableCommand {
         }
 
         private enum CodingKeys: String, CodingKey { case truncated, totalChars }
+
+        /// `==> id <==`, then the body (or outline), then a `[truncated: …]` line if it was cut.
+        var human: String {
+            var text = "==> \(note.note.id) <==\n"
+            if let outline = note.outline {
+                text += outline.map { $0.humanLine + "\n" }.joined()
+            } else if let content = note.content, !content.isEmpty {
+                text += content.hasSuffix("\n") ? content : content + "\n"
+            }
+            if let totalChars, let content = note.content {
+                text += "[truncated: \(content.count) of \(totalChars) characters]\n"
+            }
+            return text
+        }
 
         func encode(to encoder: any Encoder) throws {
             try note.encode(to: encoder)
