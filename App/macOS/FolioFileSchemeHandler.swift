@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import UniformTypeIdentifiers
 import WebKit
@@ -51,5 +52,18 @@ final class FolioFileSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
         responder.stop(task)
+    }
+
+    /// The navigation policy of a bundled page (the preview, the AI sidebar): it loads `page` itself and never
+    /// navigates away. Web and mail links open in the default apps; everything else is ignored.
+    static func policy(for action: WKNavigationAction, page: URL) -> WKNavigationActionPolicy {
+        if action.navigationType == .other, action.targetFrame?.isMainFrame != false, action.request.url == page {
+            return .allow
+        }
+        if action.navigationType == .linkActivated, let url = action.request.url,
+           ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+            NSWorkspace.shared.open(url)
+        }
+        return .cancel
     }
 }

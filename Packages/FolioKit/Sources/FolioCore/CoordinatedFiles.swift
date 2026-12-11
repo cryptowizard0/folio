@@ -1,6 +1,6 @@
 import Foundation
 
-/// Every file read and write of the Vault goes through here: `NSFileCoordinator`, atomic writes (docs/MVP.md §4.2).
+/// Every file read and write of the Vault goes through here: `NSFileCoordinator`, atomic writes (docs/dev/MVP.md §4.2).
 /// Calls block (iCloud may make them wait), so call them off the main thread. The app uses `read(_:)` for files
 /// it serves to web views straight from the Vault.
 public struct CoordinatedFiles: Sendable {

@@ -54,6 +54,9 @@ final class AppStore {
     var wantsTitleFocus = false
     /// How the open Note is shown. New Notes open in Edit; existing ones in the mode last chosen on this Mac.
     private(set) var viewMode: ViewMode = ViewMode.lastChosen
+    /// Changes whenever a different Note is opened or the open Note is closed, but not when the open Note is renamed,
+    /// moved or reloaded from disk. The AI sidebar's conversation lasts one session (docs/dev/ai.md §3.5).
+    private(set) var noteSession = 0
 
     private(set) var worker: VaultWorker?
     /// Ticket #6: the Bookshelf and the open Book (behaviour in AppStore+Books.swift).
@@ -239,7 +242,9 @@ final class AppStore {
         }
     }
 
-    func show(_ note: Note, body: String) {
+    /// - Parameter sameNote: The open Note under a new id (renamed or moved), not a different Note.
+    func show(_ note: Note, body: String, sameNote: Bool = false) {
+        if !sameNote, note.id != openNote?.id { noteSession += 1 }
         openNote = note
         titleDraft = note.title
         self.body = body
@@ -250,6 +255,7 @@ final class AppStore {
 
     func closeNote() {
         autosaveTask?.cancel()
+        if openNote != nil { noteSession += 1 }
         openNote = nil
         titleDraft = ""
         body = ""

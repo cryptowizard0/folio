@@ -33,10 +33,15 @@ public final class Vault: Sendable {
     /// opens the index at `indexURL` as it was left last time. Lists are served from that index immediately;
     /// call `reconcile(checkForChanges())` (in the background) to catch up with changes made while the app wasn't
     /// running. Throws `.vaultMissing` if there's no folder at `root`.
+    ///
+    /// - Parameter indexesTerms: whether the index also keeps the term index that `relatedNotes(to:limit:)` needs
+    ///   (the CLI's index only, ADR-0002). Always open one index file the same way.
     public static func open(
-        at root: URL, indexURL: URL, clock: VaultClock = .system, downloads: ICloudDownloads = .system
+        at root: URL, indexURL: URL, clock: VaultClock = .system, downloads: ICloudDownloads = .system,
+        indexesTerms: Bool = false
     ) throws -> Vault {
-        let vault = Vault(root: root, index: try NoteIndex(url: indexURL), clock: clock, downloads: downloads)
+        let index = try NoteIndex(url: indexURL, indexesTerms: indexesTerms)
+        let vault = Vault(root: root, index: index, clock: clock, downloads: downloads)
         guard vault.isDirectory("") else { throw VaultError.vaultMissing }
         try vault.ensureLayout()
         return vault
@@ -46,11 +51,14 @@ public final class Vault: Sendable {
     /// `folio init` uses `open`, which sets up a new Vault). The folder must have a `Notebooks/` directory;
     /// missing Inbox, `Attachments/` etc. are left missing (Inbox is re-created when a Note is created in it).
     /// Throws `.vaultMissing` — before touching the index — if there's no `Notebooks/` at `root`.
+    /// `indexesTerms` as for `open`.
     public static func openExisting(
-        at root: URL, indexURL: URL, clock: VaultClock = .system, downloads: ICloudDownloads = .system
+        at root: URL, indexURL: URL, clock: VaultClock = .system, downloads: ICloudDownloads = .system,
+        indexesTerms: Bool = false
     ) throws -> Vault {
         guard isVault(at: root) else { throw VaultError.vaultMissing }
-        return Vault(root: root, index: try NoteIndex(url: indexURL), clock: clock, downloads: downloads)
+        let index = try NoteIndex(url: indexURL, indexesTerms: indexesTerms)
+        return Vault(root: root, index: index, clock: clock, downloads: downloads)
     }
 
     /// Whether the folder at `root` is a Vault: it has a `Notebooks/` folder (what `openExisting` requires).
@@ -83,12 +91,15 @@ public final class Vault: Sendable {
     // MARK: - Notes
 
     /// The Notes in `scope`: Pinned Notes first, each group sorted by `order`. With `tags`, only the Notes whose
-    /// front matter has every one of them (compared case-insensitively).
+    /// front matter has every one of them (compared case-insensitively). With `modified`, only the Notes whose
+    /// modification time lies in that range.
     /// Served from the index (no Note file reads).
     public func notes(
-        in scope: NoteScope, sortedBy order: NoteOrder = .modified, taggedWith tags: Set<String> = []
+        in scope: NoteScope, sortedBy order: NoteOrder = .modified, taggedWith tags: Set<String> = [],
+        modified range: ModifiedRange = .any
     ) throws -> [Note] {
         var notes = try index.notes(in: scope)
+        if range != .any { notes = notes.filter { range.contains($0.modified) } }
         if !tags.isEmpty {
             let wanted = Set(tags.map { $0.lowercased() })
             notes = notes.filter { wanted.isSubset(of: Set($0.tags.map { $0.lowercased() })) }

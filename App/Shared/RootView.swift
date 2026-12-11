@@ -63,9 +63,11 @@ struct ChooseVaultView: View {
 /// Evernote-style three columns: Notebooks → Note list → editor.
 struct MainView: View {
     @Environment(AppStore.self) private var store
+    @Environment(AIStore.self) private var ai
 
     var body: some View {
         @Bindable var store = store
+        @Bindable var ai = ai
         NavigationSplitView {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 160, ideal: 200, max: 300)
@@ -80,6 +82,10 @@ struct MainView: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 420)
         } detail: {
             NoteEditorView()
+                .inspector(isPresented: $ai.isPresented) {
+                    AISidebarView()
+                        .inspectorColumnWidth(min: 300, ideal: 320, max: 360)
+                }
         }
         .sheet(isPresented: $store.isSearchPresented) {
             SearchView()

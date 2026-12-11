@@ -61,4 +61,23 @@ struct NoteListTests {
 
         #expect(try t.vault.notes(in: .allNotes).map(\.title) == ["真的"])
     }
+
+    @Test("按修改时间区间筛选：左闭右开，正好等于 since 的包含，正好等于 before 的不包含")
+    func filtersByModifiedRange() throws {
+        let t = try TestVault()
+        try t.write("Notebooks/工作/零点.md", "a", modified: TestClock.date("2026-12-01 00:00:00"))
+        try t.write("Notebooks/工作/前一秒.md", "b", modified: TestClock.date("2026-11-30 23:59:59"))
+        try t.write("Notebooks/工作/三天前.md", "c", modified: TestClock.date("2026-12-01 15:30:00"))
+        try t.vault.reconcile()
+        let december = TestClock.date("2026-12-01 00:00:00")
+        let threeDaysAgo = TestClock.date("2026-12-01 15:30:00")
+
+        let since = try t.vault.notes(in: .allNotes, modified: ModifiedRange(since: december))
+        let before = try t.vault.notes(in: .allNotes, modified: ModifiedRange(before: december))
+        let recent = try t.vault.notes(in: .allNotes, modified: ModifiedRange(since: threeDaysAgo))
+
+        #expect(since.map(\.title) == ["三天前", "零点"])
+        #expect(before.map(\.title) == ["前一秒"])
+        #expect(recent.map(\.title) == ["三天前"])
+    }
 }

@@ -12,7 +12,8 @@ public struct FolioCommand: ParsableCommand {
             (errors then go to stderr as {"error": {"code", "message", "hint"}}).
 
             Exit codes: 0 ok, 1 internal_error, 2 invalid_arguments, 3 not_found, 4 revision_mismatch, 5 ambiguous, \
-            6 vault_missing, 7 not_downloaded, 8 protected, 9 permission_denied / io_error.
+            6 vault_missing, 7 not_downloaded, 8 protected, 9 permission_denied / io_error, 10 partial (note mget \
+            read only some of its Notes).
             """,
         subcommands: [
             SetupCommand.self,

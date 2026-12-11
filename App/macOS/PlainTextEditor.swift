@@ -18,6 +18,8 @@ struct PlainTextEditor: NSViewRepresentable {
     var onScroll: ((_ line: Int, _ lineCount: Int) -> Void)?
     /// Called after a new `loadToken`'s text is in the text view (performance signposts).
     var onLoaded: () -> Void = {}
+    /// Called with the selected range (UTF-16) as the user changes it; not while a new `loadToken` is loading.
+    var onSelectionChange: ((NSRange) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(fontSize: fontSize)
@@ -71,6 +73,7 @@ struct PlainTextEditor: NSViewRepresentable {
         coordinator.onChange = onChange
         coordinator.onEndEditing = onEndEditing
         coordinator.onAttachImages = onAttachImages
+        coordinator.onSelectionChange = onSelectionChange
         let startsSyncing = coordinator.onScroll == nil && onScroll != nil
         coordinator.onScroll = onScroll
         guard let textView = coordinator.textView else { return }
@@ -104,6 +107,7 @@ struct PlainTextEditor: NSViewRepresentable {
         var onEndEditing: () -> Void = {}
         var onAttachImages: (([DroppedImage]) async -> [String])?
         var onScroll: ((Int, Int) -> Void)?
+        var onSelectionChange: ((NSRange) -> Void)?
         /// UTF-16 offsets where each line starts; rebuilt lazily after edits (for scroll sync only).
         var lineStarts: [Int]?
 
@@ -119,6 +123,11 @@ struct PlainTextEditor: NSViewRepresentable {
 
         func textDidEndEditing(_ notification: Notification) {
             onEndEditing()
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !isLoading, let textView else { return }
+            onSelectionChange?(textView.selectedRange())
         }
 
         // MARK: Attachments

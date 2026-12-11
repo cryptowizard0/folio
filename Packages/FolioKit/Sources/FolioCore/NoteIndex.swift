@@ -23,34 +23,42 @@ struct IndexedNote: Sendable {
 ///
 /// Schema changes: append a new migration to `migrator` (never edit a shipped one). A migration
 /// that changes data derived from Note files should `DELETE FROM note` / `DELETE FROM note_fts`
-/// so the next reconcile re-reads every file.
+/// so the next reconcile re-reads every file (and, in an index with terms, clear the term index the same way:
+/// see `NoteIndex+Terms.swift`).
+///
+/// The term index (`NoteIndex+Terms.swift`, for related Notes) exists only in an index opened with
+/// `indexesTerms` — the CLI's (ADR-0002); Folio.app's index never has its tables. Its migrations are registered
+/// after the shared ones, and only then.
 final class NoteIndex: Sendable {
     let db: any DatabaseWriter
+    /// Whether this index has the term index and keeps it in step with every write.
+    let indexesTerms: Bool
 
     /// How long a write (or opening the index) waits for another connection's lock before failing with
     /// `SQLITE_BUSY`.
     static let busyTimeout: TimeInterval = 5
 
-    init(url: URL) throws {
+    init(url: URL, indexesTerms: Bool = false) throws {
+        self.indexesTerms = indexesTerms
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         db = try Self.whileHoldingOpenLock(for: url) {
             do {
-                return try Self.openAndMigrate(url)
+                return try Self.openAndMigrate(url, indexesTerms: indexesTerms)
             } catch let error as DatabaseError where Self.isDamaged(error) {
                 // Damaged: drop it and start over. (Busy or locked isn't damage: that error is thrown as it is.)
                 for suffix in ["", "-wal", "-shm"] {
                     try? FileManager.default.removeItem(at: URL(filePath: url.path + suffix))
                 }
-                return try Self.openAndMigrate(url)
+                return try Self.openAndMigrate(url, indexesTerms: indexesTerms)
             }
         }
     }
 
-    private static func openAndMigrate(_ url: URL) throws -> DatabasePool {
+    private static func openAndMigrate(_ url: URL, indexesTerms: Bool) throws -> DatabasePool {
         var configuration = Configuration()
         configuration.busyMode = .timeout(busyTimeout)
         let pool = try DatabasePool(path: url.path, configuration: configuration)
-        try migrator.migrate(pool)
+        try migrator(indexesTerms: indexesTerms).migrate(pool)
         return pool
     }
 
@@ -77,7 +85,7 @@ final class NoteIndex: Sendable {
         return try body()
     }
 
-    private static var migrator: DatabaseMigrator {
+    private static func migrator(indexesTerms: Bool) -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1-note") { db in
             try db.execute(sql: """
@@ -116,16 +124,21 @@ final class NoteIndex: Sendable {
         }
         migrator.registerMigration("v6-note-fts-rowid-index") { db in
             // Search joins its matches back to `note` through fts_rowid. Joining on path read every match's
-            // path out of note_fts first: half of a search that matches all 10,000 Notes (docs/perf.md).
+            // path out of note_fts first: half of a search that matches all 10,000 Notes (docs/dev/perf.md).
             try db.execute(sql: "CREATE INDEX note_fts_rowid ON note(fts_rowid)")
         }
+        // New shared migrations go above this line.
+        if indexesTerms { registerTermMigrations(in: &migrator) } // NoteIndex+Terms.swift
         return migrator
     }
 
     // MARK: Writes
 
     func upsert(_ note: IndexedNote) throws {
+        // Word segmentation is the slow part: done before taking the write lock. A placeholder has no text yet.
+        let terms = indexesTerms ? (note.isPlaceholder ? [:] : Terms.counts(in: note.title + "\n" + note.body)) : nil
         try db.write { db in
+            if let terms { try Self.writeTerms(terms, of: note.path, in: db) }
             try Self.removeText(of: note.path, in: db)
             try db.execute(
                 sql: "INSERT INTO note_fts (path, title, body) VALUES (?, ?, ?)",
@@ -147,6 +160,7 @@ final class NoteIndex: Sendable {
         guard !paths.isEmpty else { return }
         try db.write { db in
             for path in paths {
+                if indexesTerms { try Self.writeTerms([:], of: path, in: db) }
                 try Self.removeText(of: path, in: db)
                 try db.execute(sql: "DELETE FROM note WHERE path = ?", arguments: [path])
             }

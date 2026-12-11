@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<!-- The AI sidebar's replies (AIReplyView). Model output must never make the app contact anyone (docs/dev/ai.md §3.3):
+     scripts and styles only from the app bundle, no images at all (ai.js turns them into links or their alt text),
+     nothing else. Links open in the browser through the navigation delegate. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src folio-file:; style-src folio-file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="color-scheme" content="light dark">
+<!-- The preview's look (preview.css, highlight.js themes), adjusted for a narrow sidebar by ai.css. -->
+<link rel="stylesheet" href="folio-file://app/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="folio-file://app/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="folio-file://app/preview.css">
+<link rel="stylesheet" href="folio-file://app/ai.css">
+<script src="folio-file://app/highlight.min.js"></script>
+<script src="folio-file://app/highlight-code.js"></script>
+<script src="folio-file://app/ai.js"></script>
+</head>
+<body>
+<div id="conversation"></div>
+</body>
+</html>

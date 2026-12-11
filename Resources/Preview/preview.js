@@ -6,39 +6,8 @@ window.folio = (() => {
   const content = () => document.getElementById("content");
   const base = () => document.getElementById("note-base");
 
-  // Highlighted HTML of code blocks seen before, keyed by language + source, so re-renders while
-  // typing only highlight code blocks that are new or changed.
-  const highlighted = new Map();
-  const maxCached = 500;
-
-  function highlightCode(root) {
-    for (const code of root.querySelectorAll("pre > code")) {
-      const language = (/(?:^|\s)language-([\w+#.-]+)/.exec(code.className) || [])[1] || "";
-      const key = language + "\n" + code.textContent;
-      let html = highlighted.get(key);
-      if (html === undefined) {
-        html = highlightSource(code.textContent, language);
-        if (highlighted.size >= maxCached) highlighted.clear();
-        highlighted.set(key, html);
-      }
-      code.innerHTML = html;
-      code.classList.add("hljs");
-    }
-  }
-
-  // highlight.js (highlight.min.js) for the fence's language; plain text without one or for an unknown language.
-  function highlightSource(source, language) {
-    try {
-      if (language && window.hljs && window.hljs.getLanguage(language)) {
-        return window.hljs.highlight(source, { language, ignoreIllegals: true }).value;
-      }
-    } catch (_) { /* fall through */ }
-    return escapeHTML(source);
-  }
-
-  function escapeHTML(text) {
-    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
+  // highlight-code.js: the preview is re-rendered while the user types.
+  const highlightCode = window.folioCodeHighlighter(500);
 
   // The first source line of an element rendered with cmark's data-sourcepos ("3:1-5:10" → 3).
   function sourceLine(element) {

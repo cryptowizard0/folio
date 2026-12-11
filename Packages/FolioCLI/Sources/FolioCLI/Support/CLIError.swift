@@ -16,6 +16,9 @@ public enum ErrorCode: String, Sendable, CaseIterable {
     case protected
     case permissionDenied = "permission_denied"
     case ioError = "io_error"
+    /// Only an exit code: `note mget` read some of its Notes but not all (each failure is in its `errors`).
+    /// Never the code of an error object.
+    case partial
 
     public var exitCode: Int32 {
         switch self {
@@ -28,6 +31,7 @@ public enum ErrorCode: String, Sendable, CaseIterable {
         case .notDownloaded: 7
         case .protected: 8
         case .permissionDenied, .ioError: 9
+        case .partial: 10
         }
     }
 }
@@ -58,6 +62,15 @@ public struct CLIError: Error, Sendable {
 }
 
 extension CLIError {
+    /// The fields of the JSON error object: `{code, message, hint, …details}` (`hint` is `null` when there is none).
+    var jsonFields: [String: JSONValue] {
+        var fields = details
+        fields["code"] = .string(code.rawValue)
+        fields["message"] = .string(message)
+        fields["hint"] = hint.map(JSONValue.string) ?? .null
+        return fields
+    }
+
     /// Maps any error a command let through. `nil` for errors that aren't the Vault's or the file system's
     /// (ArgumentParser's own errors are classified by the entry point).
     init?(_ error: any Error) {

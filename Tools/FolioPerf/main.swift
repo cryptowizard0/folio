@@ -5,7 +5,7 @@
 //   .build/release/FolioPerf <vault> <index.sqlite> [--rebuild]
 //
 // --rebuild deletes the index first (first launch on a new Mac). Without it, the index left by the last run is used
-// (every later launch). Method and results: docs/perf.md.
+// (every later launch). Method and results: docs/dev/perf.md.
 import FolioCore
 import Foundation
 

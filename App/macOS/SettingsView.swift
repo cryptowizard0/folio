@@ -2,6 +2,27 @@ import AppKit
 import SwiftUI
 
 struct SettingsView: View {
+    enum Tab: String {
+        case general, ai
+    }
+
+    /// The tab shown; the AI sidebar sets it to `.ai` before opening Settings.
+    static let tabKey = "settingsTab"
+    @AppStorage(tabKey) private var tab = Tab.general
+
+    var body: some View {
+        TabView(selection: $tab) {
+            GeneralSettingsView()
+                .tabItem { Label("通用", systemImage: "gearshape") }
+                .tag(Tab.general)
+            AISettingsView()
+                .tabItem { Label("AI", systemImage: "sparkles") }
+                .tag(Tab.ai)
+        }
+    }
+}
+
+private struct GeneralSettingsView: View {
     @Environment(AppStore.self) private var store
     @AppStorage(EditorPreferences.editorFontSizeKey) private var editorFontSize = EditorPreferences.defaultEditorFontSize
     @AppStorage(EditorPreferences.previewFontSizeKey) private var previewFontSize = EditorPreferences.defaultPreviewFontSize

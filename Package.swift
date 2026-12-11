@@ -26,6 +26,7 @@ let package = Package(
                 .product(name: "FolioCore", package: "FolioKit"),
                 .product(name: "FolioEditor", package: "FolioKit"),
                 .product(name: "FolioReader", package: "FolioKit"),
+                .product(name: "FolioAI", package: "FolioKit"),
             ],
             // Not the repo root (#15): SwiftPM walks a target's whole directory to notice new files, and `exclude`
             // doesn't stop that walk. From the root it reached Xcode's build/ and Packages/*/.build, whose GRDB
@@ -34,7 +35,7 @@ let package = Package(
             // target's directory): the dev build reads Resources/Preview from the source tree (`AppResources`).
             path: "App"
         ),
-        // Ticket #8: times Vault-layer operations on a large Vault (docs/perf.md). Build with -c release.
+        // Ticket #8: times Vault-layer operations on a large Vault (docs/dev/perf.md). Build with -c release.
         .executableTarget(
             name: "FolioPerf",
             dependencies: [.product(name: "FolioCore", package: "FolioKit")],

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Hooks for measuring the dev build (the SwiftPM `FolioDevApp`) without Instruments; see docs/perf.md.
+/// Hooks for measuring the dev build (the SwiftPM `FolioDevApp`) without Instruments; see docs/dev/perf.md.
 /// Everything here is compiled out of the shipping app (built by Xcode, where `SWIFT_PACKAGE` isn't set).
 ///
 ///   FOLIO_DEV_VAULT=/path/to/vault .build/release/FolioDevApp

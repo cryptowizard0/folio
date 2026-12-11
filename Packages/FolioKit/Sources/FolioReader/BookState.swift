@@ -2,7 +2,7 @@ import Foundation
 
 /// Where a Book was last read (GLOSSARY: Reading position). Synced in the Book's state file.
 ///
-/// JSON (docs/MVP.md §3.1): a PDF position is `{ "page": 128 }` (0-based page index, as PDFKit counts);
+/// JSON (docs/dev/MVP.md §3.1): a PDF position is `{ "page": 128 }` (0-based page index, as PDFKit counts);
 /// an EPUB position is `{ "spine": 7, "progression": 0.42 }` (0-based spine item index; progress through
 /// that item, 0–1).
 public enum ReadingPosition: Hashable, Sendable, Codable {

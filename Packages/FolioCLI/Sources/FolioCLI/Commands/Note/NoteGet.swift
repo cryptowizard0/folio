@@ -40,8 +40,7 @@ struct NoteGet: ParsableCommand {
         if outline {
             let headings = allLines.outline
             result.outline = headings
-            human = headings.map { "\($0.line)  \(String(repeating: "  ", count: $0.level - 1))\(String(repeating: "#", count: $0.level)) \($0.text)" }
-                .joined(separator: "\n")
+            human = headings.map(\.humanLine).joined(separator: "\n")
         } else if let lines {
             let slice = allLines.slice(lines)
             result.content = slice.text
@@ -126,6 +125,11 @@ struct NoteLines {
         let text: String
         /// 1-based.
         let line: Int
+
+        /// `5    ## 下周`: the line number, then the heading indented by its level.
+        var humanLine: String {
+            "\(line)  \(String(repeating: "  ", count: level - 1))\(String(repeating: "#", count: level)) \(text)"
+        }
     }
 
     /// ATX headings (`#` … `######`), outside fenced code blocks.

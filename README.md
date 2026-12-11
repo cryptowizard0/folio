@@ -174,7 +174,7 @@ folio trash list && folio trash restore <TrashID>     # Inspect or restore Trash
 - **No front matter pollution**: Existing YAML front matter on disk is preserved byte-for-byte; bodies starting with front matter are rejected.
 - **Dry-run & Trash safety net**: Overwrites, moves, and deletions support `--dry-run`; deletes always go to 30-day **Trash**; `folio trash empty` requires explicit `--confirm`.
 - **Isolated index outside the App Sandbox**: The unsandboxed CLI maintains its own cache index (`~/Library/Caches/folio-cli/`). Global queries incrementally reconcile by default; for batches, run `folio sync` once and pass `--no-sync` on subsequent queries (initial index of a 10,000-Note Vault takes ~15 seconds).
-- **Self-documenting help & architecture**: Run `folio <subcommand> --help` for exact flags, and see [ADR 0002](docs/adr/0002-bundled-cli-with-separate-index.md) for the design rationale.
+- **Self-documenting help**: Run `folio <subcommand> --help` for exact flags.
 
 </details>
 
@@ -182,7 +182,7 @@ folio trash list && folio trash restore <TrashID>     # Inspect or restore Trash
 
 ## Benchmarks
 
-Measured on a Release Universal `.app` against a **10,000-Note Vault (15 MB of Markdown across 20 Notebooks)** on Apple M2 · 16 GB RAM · macOS 15.6. Full methodology and profiling notes are in [docs/perf.md](docs/perf.md):
+Measured on a Release Universal `.app` against a **10,000-Note Vault (15 MB of Markdown across 20 Notebooks)** on Apple M2 · 16 GB RAM · macOS 15.6:
 
 | Metric | Target | Measured (10,000 Notes) | Status |
 |---|---|---|---|
@@ -306,13 +306,7 @@ swift scripts/make-icon.swift
 
 ## Documentation
 
-> Note: Design and engineering docs below are currently written in Chinese.
-
 | Document | Description |
 |---|---|
-| [docs/MVP.md](docs/MVP.md) | Complete MVP product & architecture specification |
-| [docs/perf.md](docs/perf.md) | 10,000-Note performance benchmarks & profiling log |
 | [GLOSSARY.md](GLOSSARY.md) | Domain glossary (Vault, Notebook, Note, Book, etc.) |
-| [docs/adr/](docs/adr/) | Architecture Decision Records ([0001 User-chosen Vault](docs/adr/0001-vault-is-a-user-chosen-folder.md) · [0002 Bundled CLI & Separate Index](docs/adr/0002-bundled-cli-with-separate-index.md)) |
-| [docs/cli-agent-acceptance.md](docs/cli-agent-acceptance.md) | Manual acceptance checklist for the bundled CLI & Agents |
 | [Skills/folio/SKILL.md](Skills/folio/SKILL.md) | Official Agent Skill shipped inside `Folio.app` |

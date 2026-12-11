@@ -174,7 +174,7 @@ folio trash list && folio trash restore <TrashID>     # 查看或还原废纸篓
 - **不污染 front matter**：编辑时按字节原样保留磁盘上已有的 YAML front matter；若传入的正文以 front matter 开头会被明确拒绝。
 - **预演与废纸篓兜底**：覆盖编辑、移动、删除均支持 `--dry-run` 预演；所有删除均进入 30 天 **Trash**，`folio trash empty` 必须显式传入 `--confirm`。
 - **独立索引，不碰 App 沙盒**：CLI 以非沙盒进程运行，维护独立的本地缓存索引（`~/Library/Caches/folio-cli/`）。全局查询前自动增量对账；连续批量查询可先运行一次 `folio sync`，后续加 `--no-sync` 跳过磁盘扫描（1 万篇 Vault 首次建索引约十几秒）。
-- **完整帮助与架构设计**：每个子命令参数以 `folio <子命令> --help` 为准，架构取舍见 [ADR 0002](docs/adr/0002-bundled-cli-with-separate-index.md)。
+- **完整帮助**：每个子命令参数以 `folio <子命令> --help` 为准。
 
 </details>
 
@@ -182,7 +182,7 @@ folio trash list && folio trash restore <TrashID>     # 查看或还原废纸篓
 
 ## 性能实测
 
-以下为 **10,000 篇 Note（共 15 MB Markdown，分布在 20 个 Notebook）** 测试 Vault 上的 Release Universal `.app` 实测数据（测试环境：Apple M2 · 16 GB · macOS 15.6，详细测试方法与优化记录见 [docs/perf.md](docs/perf.md)）：
+以下为 **10,000 篇 Note（共 15 MB Markdown，分布在 20 个 Notebook）** 测试 Vault 上的 Release Universal `.app` 实测数据（测试环境：Apple M2 · 16 GB · macOS 15.6）：
 
 | 指标 | 设计目标 | 1 万篇实测表现 | 状态 |
 |---|---|---|---|
@@ -308,9 +308,5 @@ swift scripts/make-icon.swift
 
 | 文档 | 内容 |
 |---|---|
-| [docs/MVP.md](docs/MVP.md) | MVP 完整产品与架构方案 |
-| [docs/perf.md](docs/perf.md) | 1 万篇 Note 性能基准实测与调优记录 |
 | [GLOSSARY.md](GLOSSARY.md) | 领域术语表（Vault、Notebook、Note、Book 等） |
-| [docs/adr/](docs/adr/) | 架构决策记录（[0001 Vault 目录](docs/adr/0001-vault-is-a-user-chosen-folder.md) · [0002 内置 CLI 与独立索引](docs/adr/0002-bundled-cli-with-separate-index.md)） |
-| [docs/cli-agent-acceptance.md](docs/cli-agent-acceptance.md) | 内置 CLI 与 Agent 联调手动验收清单 |
 | [Skills/folio/SKILL.md](Skills/folio/SKILL.md) | 随 App 内置分发的官方 Agent Skill |
