@@ -219,10 +219,8 @@ private struct ModelPicker: View {
             }
             Divider()
             Button("AI 设置…", action: openAISettings)
-                // The menu's items are made when it opens: fetch the lists not fetched yet.
-                .onAppear {
-                    for provider in configuration.providers { configuration.loadModels(for: provider.id) }
-                }
+                // macOS may build a Menu's items when it opens, so try here too; cached lists aren't refetched.
+                .onAppear { loadModelLists(configuration) }
         } label: {
             Text(title(choice, in: configuration.providers))
                 .lineLimit(1)
@@ -231,6 +229,14 @@ private struct ModelPicker: View {
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
         .help("选择这次对话用的服务和模型，从下一条消息起生效")
+        // Whether a menu item's onAppear fires on macOS isn't guaranteed: fetch when the picker shows, so the lists are
+        // ready by the time the menu opens. Only credentials are sent, never Note content.
+        .onAppear { loadModelLists(configuration) }
+    }
+
+    /// Fetches the model lists not fetched yet (`loadModels` skips cached and in-flight ones).
+    private func loadModelLists(_ configuration: AIConfiguration) {
+        for provider in configuration.providers { configuration.loadModels(for: provider.id) }
     }
 
     private func failure(_ message: String, provider: ProviderConfig, configuration: AIConfiguration) -> some View {
