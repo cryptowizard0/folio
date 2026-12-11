@@ -61,4 +61,26 @@ struct NoteListTests {
 
         #expect(try t.vault.notes(in: .allNotes).map(\.title) == ["真的"])
     }
+
+    @Test("按修改时间区间筛选：左闭右开；日期是时钟时区的零点，相对时长从时钟的当前时间向前推算")
+    func filtersByModifiedRange() throws {
+        let t = try TestVault() // now: 2026-12-04 15:30 in Shanghai
+        try t.write("Notebooks/工作/零点.md", "a", modified: TestClock.date("2026-12-01 00:00:00"))
+        try t.write("Notebooks/工作/前一秒.md", "b", modified: TestClock.date("2026-11-30 23:59:59"))
+        try t.write("Notebooks/工作/三天前.md", "c", modified: TestClock.date("2026-12-01 15:30:00"))
+        try t.vault.reconcile()
+        let clock = t.clock.vaultClock
+        let december = try #require(ModifiedRange.bound("2026-12-01", clock: clock))
+        let threeDays = try #require(ModifiedRange.bound("3d", clock: clock))
+
+        let since = try t.vault.notes(in: .allNotes, modified: ModifiedRange(since: december))
+        let before = try t.vault.notes(in: .allNotes, modified: ModifiedRange(before: december))
+        let recent = try t.vault.notes(in: .allNotes, modified: ModifiedRange(since: threeDays))
+
+        #expect(since.map(\.title) == ["三天前", "零点"])
+        #expect(before.map(\.title) == ["前一秒"])
+        #expect(recent.map(\.title) == ["三天前"])
+        #expect(ModifiedRange.bound("2026-12-32", clock: clock) == nil)
+        #expect(ModifiedRange.bound("3y", clock: clock) == nil)
+    }
 }
