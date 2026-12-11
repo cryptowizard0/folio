@@ -30,6 +30,62 @@ struct NoteMgetTests {
         #expect(j["notes"][1] == (try s.run("note", "get", Self.weekly, "--json").json()))
     }
 
+    // MARK: - Reading parts
+
+    @Test("--outline：每篇只有大纲（标题、级别、正文行号），和 note get --outline --json 一致，不带正文")
+    func outline() throws {
+        let s = try sandbox()
+
+        let r = try s.run("note", "mget", Self.weekly, Self.diary, "--outline", "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        let notes = try r.json()["notes"]
+        #expect(notes[0]["outline"].array.map { $0["text"].string } == ["周报", "下周"])
+        #expect(notes[0]["outline"].array.map { $0["level"].int } == [1, 2])
+        #expect(notes[0]["outline"].array.map { $0["line"].int } == [1, 5])
+        #expect(notes[0]["content"] == .missing)
+        #expect(notes[0] == (try s.run("note", "get", Self.weekly, "--outline", "--json").json()))
+        #expect(notes[1] == (try s.run("note", "get", Self.diary, "--outline", "--json").json()))
+    }
+
+    @Test("--max-chars n：超过 n 个字符的正文截到前 n 个，带 truncated 标记和原始长度；正好 n 个不截，和 note get 一致")
+    func maxChars() throws {
+        let s = try sandbox()
+
+        // The diary's body is 14 characters, the weekly report's 31.
+        let r = try s.run("note", "mget", Self.weekly, Self.diary, "--max-chars", "14", "--json")
+
+        #expect(r.exitCode == 0, "\(r)")
+        let notes = try r.json()["notes"]
+        #expect(notes[0]["content"] == "# 周报\n\n本周完成了 CL")
+        #expect(notes[0]["truncated"] == true)
+        #expect(notes[0]["totalChars"] == 31)
+        #expect(notes[0]["revision"] == (try s.run("note", "get", Self.weekly, "--json").json()["revision"]))
+        #expect(notes[1] == (try s.run("note", "get", Self.diary, "--json").json()))
+        #expect(notes[1]["truncated"] == .missing)
+    }
+
+    @Test("参数错误（退出码 2）：没有 id、--max-chars 不是正整数、--outline 和 --max-chars 同用、不支持的 --lines / --title / --raw")
+    func invalidArguments() throws {
+        let s = try sandbox()
+
+        for arguments in [
+            [String](),
+            [Self.weekly, "--max-chars", "0"],
+            [Self.weekly, "--max-chars", "-1"],
+            [Self.weekly, "--max-chars", "abc"],
+            [Self.weekly, "--outline", "--max-chars", "10"],
+            [Self.weekly, "--lines", "1:2"],
+            [Self.weekly, "--title", "周报"],
+            [Self.weekly, "--raw"],
+        ] {
+            let r = try s.run(["note", "mget", "--json"] + arguments)
+            #expect(r.exitCode == 2, "\(r)")
+            #expect(r.errorCode == "invalid_arguments")
+            #expect(r.stdout.isEmpty)
+        }
+    }
+
     // MARK: - Failures
 
     /// What `note get <id> --json` reports on stderr for `id`, with `id` added: what mget puts in `errors`.

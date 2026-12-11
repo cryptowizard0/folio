@@ -13,6 +13,19 @@ struct NoteMget: ParsableCommand {
     @Argument(help: ArgumentHelp("The NoteIDs: the Notes' paths in the Vault (Notebooks/<Notebook>/<Title>.md).", valueName: "id"))
     var ids: [String]
 
+    @Flag(help: "Only each Note's outline: its Markdown headings with their level and line number.")
+    var outline = false
+
+    @Option(help: ArgumentHelp(
+        "Cut each body to its first n characters; a cut Note gets \"truncated\": true and its full length as totalChars.",
+        valueName: "n"))
+    var maxChars: Int?
+
+    func validate() throws {
+        if let maxChars, maxChars < 1 { throw ValidationError("--max-chars must be a positive number of characters.") }
+        if outline && maxChars != nil { throw ValidationError("Use either --outline or --max-chars, not both.") }
+    }
+
     func run() throws {
         let session = try global.openVault()
         var result = Result()
@@ -24,22 +37,53 @@ struct NoteMget: ParsableCommand {
                 result.errors.append((id, failure))
             }
         }
-        try global.output.emit(result) { result.notes.compactMap(\.content).joined(separator: "\n") }
+        try global.output.emit(result) { result.notes.compactMap(\.note.content).joined(separator: "\n") }
         if let first = result.errors.first?.error {
             throw ExitCode(result.notes.isEmpty ? first.code.exitCode : ErrorCode.partial.exitCode)
         }
     }
 
-    private func read(_ id: String, in session: VaultSession) throws -> NoteGet.Result {
+    private func read(_ id: String, in session: VaultSession) throws -> Note {
         let located = try session.vault.locate(.id(NoteID(path: id)))
         let contents = try session.vault.contents(of: located)
         var note = NoteGet.Result(note: NotePayload(contents.note), revision: contents.revision, raw: false)
-        note.content = contents.body
-        return note
+        if outline {
+            note.outline = NoteLines(contents.body).outline
+            return Note(note)
+        }
+        guard let maxChars, contents.body.count > maxChars else {
+            note.content = contents.body
+            return Note(note)
+        }
+        note.content = String(contents.body.prefix(maxChars))
+        return Note(note, totalChars: contents.body.count)
+    }
+
+    /// One Note as `note get --json` prints it; one cut by `--max-chars` also has `truncated: true` and the
+    /// body's full length in characters, `totalChars`.
+    struct Note: Encodable {
+        let note: NoteGet.Result
+        /// Set only when the body was cut.
+        var totalChars: Int?
+
+        init(_ note: NoteGet.Result, totalChars: Int? = nil) {
+            self.note = note
+            self.totalChars = totalChars
+        }
+
+        private enum CodingKeys: String, CodingKey { case truncated, totalChars }
+
+        func encode(to encoder: any Encoder) throws {
+            try note.encode(to: encoder)
+            guard let totalChars else { return }
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(true, forKey: .truncated)
+            try c.encode(totalChars, forKey: .totalChars)
+        }
     }
 
     struct Result: Encodable {
-        var notes: [NoteGet.Result] = []
+        var notes: [Note] = []
         /// Each Note that couldn't be read, with the id as given.
         var errors: [(id: String, error: CLIError)] = []
 
