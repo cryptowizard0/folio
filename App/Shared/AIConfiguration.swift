@@ -12,6 +12,8 @@ final class AIConfiguration {
     private(set) var providers: [ProviderConfig]
     /// What a new conversation uses; `nil` when no provider is set up.
     private(set) var defaultChoice: ModelChoice?
+    /// Bumped on every change, including an API key saved for an entry that otherwise stayed the same.
+    private(set) var revision = 0
 
     init(settings: ProviderSettings = ProviderSettings(keys: FileAPIKeyStore(directory: FileAPIKeyStore.defaultDirectory))) {
         self.settings = settings
@@ -21,6 +23,7 @@ final class AIConfiguration {
             guard let self else { return }
             providers = settings.providers
             defaultChoice = settings.defaultChoice
+            revision += 1
         }
     }
 }
