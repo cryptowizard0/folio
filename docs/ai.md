@@ -50,9 +50,9 @@ App 里的 AI **不做**：工具调用循环、跨 Note 的检索和问答、�
 |---|---|---|---|
 | `FolioAI` | FolioKit 新增的 target | 模型接入层：Provider 协议、各家实现、SSE 流式解析 | 只依赖 Foundation |
 | `AIStore` | `App/Shared/` | 侧栏状态：当前对话、进行中的请求、取消、上下文拼装 | FolioAI、AppStore |
-| 密钥存储 | `App/Shared/` | 在沙盒容器本机受保护文件中读写各 Provider 的 API key | Foundation |
+| 密钥存储、Provider 列表 | `FolioAI`（`APIKeyStore`、`ProviderSettings`）；App 侧的可观察包装是 `App/Shared/AIConfiguration.swift` | 在沙盒容器本机受保护文件中读写各 Provider 的 API key；Provider 条目和全局默认存 UserDefaults。放在 FolioAI 里是为了能被单测覆盖 | Foundation |
 | AI 侧栏视图 | `App/Shared/` | 用 `.inspector` 实现的右侧栏，显示 Markdown 结果和对话 | AIStore、FolioEditor |
-| 设置页 | `App/macOS/SettingsView.swift` | 管理 Provider 列表、填模型 ID、选全局默认 Provider + 模型、测试连接、保存密钥 | FolioAI、密钥存储 |
+| 设置页 | `App/macOS/SettingsView.swift` 的「AI」标签（`AISettingsView.swift`） | 管理 Provider 列表、填模型 ID、选全局默认 Provider + 模型、测试连接、保存密钥 | FolioAI、AIConfiguration |
 
 `FolioAI` 不依赖 `FolioCore`：模型接入层不认识 **Note**，只处理文本。**Note** 和模型之间的对接放在 App 层的 `AIStore` 里。
 
