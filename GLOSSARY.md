@@ -65,6 +65,12 @@ _Avoid_: Progress, bookmark, 进度
 **Finished（读完）**:
 用户手动给 **Book** 打的标记，不根据 **Reading position** 自动判断。
 
+## 外部工具
+
+**Agent（外部 Agent）**:
+用户在 Folio 之外运行的 AI 助手（Claude Code、Codex 等），通过 `folio` CLI 和 Skill 读写 **Vault**，不和 Folio App 直接通信。
+_Avoid_: AI 助手, 机器人, bot
+
 ## 删除与冲突
 
 **Trash（废纸篓）**:
