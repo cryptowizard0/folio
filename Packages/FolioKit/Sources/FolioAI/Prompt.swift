@@ -24,7 +24,7 @@ enum Prompt {
     }
 
     /// The whole note, with the selection marked when there is one.
-    static func system(for note: NoteText, marking selection: NSRange?) -> String {
+    static func system(for note: NoteContext, marking selection: NSRange?) -> String {
         var body = note.body
         var markers = ""
         if let selection, let range = Range(selection, in: body) {

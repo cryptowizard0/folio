@@ -2,16 +2,16 @@ import Foundation
 import Testing
 import FolioAI
 
-let weeklyReport = NoteText(title: "周报", notebook: "工作", body: "本周完成了 FolioAI 的设计。\n下周开始实现。")
+let weeklyReport = NoteContext(title: "周报", notebook: "工作", body: "本周完成了 FolioAI 的设计。\n下周开始实现。")
 
 @MainActor
-func anthropicConversation(_ transport: FakeTransport, note: NoteText = weeklyReport) -> Conversation {
+func anthropicConversation(_ transport: FakeTransport, note: NoteContext = weeklyReport) -> Conversation {
     Conversation(note: note, provider: AnthropicProvider(apiKey: "sk-ant-test", transport: transport),
                  model: "claude-sonnet-4-5")
 }
 
 @MainActor
-func openAIConversation(_ transport: FakeTransport, note: NoteText = weeklyReport) -> Conversation {
+func openAIConversation(_ transport: FakeTransport, note: NoteContext = weeklyReport) -> Conversation {
     Conversation(note: note,
                  provider: OpenAICompatibleProvider(baseURL: URL(string: "https://api.deepseek.com/v1")!,
                                                     apiKey: "sk-test", transport: transport),

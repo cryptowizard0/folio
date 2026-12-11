@@ -30,7 +30,7 @@ struct RequestAssemblyTests {
     @Test("Inbox 里的 Note 没有 Notebook 行")
     func anInboxNoteHasNoNotebookLine() async {
         let transport = FakeTransport([.sse(Recording.anthropic(["好"]))])
-        let conversation = anthropicConversation(transport, note: NoteText(title: "随手记", notebook: nil, body: "买牛奶"))
+        let conversation = anthropicConversation(transport, note: NoteContext(title: "随手记", notebook: nil, body: "买牛奶"))
 
         await conversation.summarize()?.value
 
@@ -70,7 +70,7 @@ struct RequestAssemblyTests {
     func selectionRangesAreUTF16() async {
         let body = "👍🏻 很好的 idea"
         let transport = FakeTransport([.sse(Recording.anthropic(["好"]))])
-        let conversation = anthropicConversation(transport, note: NoteText(title: "t", notebook: nil, body: body))
+        let conversation = anthropicConversation(transport, note: NoteContext(title: "t", notebook: nil, body: body))
         conversation.selection = (body as NSString).range(of: "idea")
 
         await conversation.explainSelection()?.value
