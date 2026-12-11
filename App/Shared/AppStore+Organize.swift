@@ -33,7 +33,7 @@ extension AppStore {
                     await self.reloadLists()
                     // The open Note's path changed with its folder: keep editing it under its new id.
                     if let reopen, let note = self.notes.first(where: { $0.id == reopen }) {
-                        self.show(note, body: self.body)
+                        self.show(note, body: self.body, sameNote: true)
                     }
                 }
             case .failure(let error):
@@ -72,7 +72,7 @@ extension AppStore {
                     if case .notebook(let shown) = sidebarSelection, shown != notebook {
                         closeNote()
                     } else {
-                        show(moved, body: body)
+                        show(moved, body: body, sameNote: true)
                     }
                 }
                 Task { await self.reloadLists() }

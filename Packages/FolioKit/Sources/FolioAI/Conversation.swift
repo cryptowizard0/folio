@@ -62,9 +62,11 @@ public final class Conversation {
 
     /// The note as it is now. The conversation keeps sending the snapshot taken at its first message.
     public var note: NoteText
-    /// The selected range of `note.body` (UTF-16, as text views report it). `nil` when nothing is selected or the
-    /// view mode has no editor.
+    /// The selected range of `note.body` (UTF-16, as text views report it). `nil` when nothing is selected.
     public var selection: NSRange?
+    /// The view mode shows the editor (Edit, Split). In Preview the body is rendered in a web view, whose selection
+    /// isn't read, so there is nothing to explain.
+    public var showsEditor = true
     /// The note is still downloading from iCloud: its body is a placeholder.
     public var isDownloading = false
     /// Switching provider or model takes effect from the next message; the history goes along.
@@ -96,6 +98,11 @@ public final class Conversation {
     public var canAsk: Bool { !isDownloading && !isStreaming }
     public var canSummarize: Bool { canAsk && !note.body.allSatisfy(\.isWhitespace) }
     public var canExplainSelection: Bool { canSummarize && selectedText != nil }
+    /// The last reply failed, so its question can be sent again.
+    public var canRetry: Bool {
+        guard canAsk, messages.count >= 2, case .failed? = messages.last?.status else { return false }
+        return true
+    }
 
     private struct Snapshot {
         var note: NoteText
@@ -140,7 +147,7 @@ public final class Conversation {
     /// Sends the question of a failed reply again.
     @discardableResult
     public func retry() -> Task<Void, Never>? {
-        guard canAsk, messages.count >= 2, case .failed? = messages.last?.status else { return nil }
+        guard canRetry else { return nil }
         let question = messages[messages.count - 2]
         messages.removeLast(2)
         var marking: NSRange?
@@ -170,7 +177,7 @@ public final class Conversation {
     // MARK: Sending
 
     private var selectedText: String? {
-        guard let selection, let range = Range(selection, in: note.body) else { return nil }
+        guard showsEditor, let selection, let range = Range(selection, in: note.body) else { return nil }
         let text = String(note.body[range])
         return text.allSatisfy(\.isWhitespace) ? nil : text
     }

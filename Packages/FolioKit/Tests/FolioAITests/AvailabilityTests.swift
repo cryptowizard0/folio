@@ -60,6 +60,23 @@ struct AvailabilityTests {
         #expect(conversation.canSummarize)
     }
 
+    @Test("Preview 模式（没有编辑器）下解释不可用，即使编辑器里还留着选区；总结和自由提问照常")
+    func explainingNeedsTheEditor() {
+        let transport = FakeTransport([])
+        let conversation = anthropicConversation(transport)
+        conversation.selection = NSRange(location: 0, length: 2)
+        conversation.showsEditor = false
+
+        #expect(!conversation.canExplainSelection)
+        #expect(conversation.explainSelection() == nil)
+        #expect(transport.requests.isEmpty)
+        #expect(conversation.canSummarize)
+        #expect(conversation.canAsk)
+
+        conversation.showsEditor = true
+        #expect(conversation.canExplainSelection)
+    }
+
     @Test("空白的问题不发送")
     func aBlankQuestionIsNotSent() {
         let transport = FakeTransport([])

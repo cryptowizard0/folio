@@ -6,6 +6,7 @@ import FolioCore
 struct NoteEditorView: View {
     @Environment(AppStore.self) private var store
     @Environment(PreviewController.self) private var preview
+    @Environment(AIStore.self) private var ai
     @AppStorage(EditorPreferences.editorFontSizeKey) private var editorFontSize = EditorPreferences.defaultEditorFontSize
     @AppStorage(EditorPreferences.previewFontSizeKey) private var previewFontSize = EditorPreferences.defaultPreviewFontSize
     @FocusState private var titleFocused: Bool
@@ -53,6 +54,15 @@ struct NoteEditorView: View {
                 .pickerStyle(.segmented)
                 .disabled(store.openNote == nil)
             }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    ai.toggle()
+                } label: {
+                    Label("AI", systemImage: "sparkles")
+                }
+                .help("AI 侧栏（⌥⌘I）")
+                .disabled(!ai.isAvailable)
+            }
         }
         // Keep the long-lived preview in step: immediately on opening a Note or showing the preview,
         // 300 ms after typing stops in split mode.
@@ -80,7 +90,8 @@ struct NoteEditorView: View {
                     onEndEditing: { store.flush() },
                     onAttachImages: { await store.addAttachments($0) },
                     onScroll: store.viewMode == .split ? { preview.scrollToLine($0, lineCount: $1) } : nil,
-                    onLoaded: { if let note = store.openNote { Signposts.noteShown(note.id, in: "editor") } }
+                    onLoaded: { if let note = store.openNote { Signposts.noteShown(note.id, in: "editor") } },
+                    onSelectionChange: { ai.editorSelectionChanged($0) }
                 )
                 .frame(maxWidth: .infinity)
             }

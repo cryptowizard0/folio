@@ -4,15 +4,22 @@ import SwiftUI
 @main
 struct FolioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var store = AppStore()
+    @State private var store: AppStore
     /// The preview. Its web view is created the first time a Note is shown in Preview or Split, not at launch.
     @State private var preview = PreviewController()
     /// The AI providers and the global default (Settings › AI; read by the AI sidebar).
-    @State private var ai = AIConfiguration()
+    @State private var ai: AIConfiguration
+    /// The AI sidebar beside the open Note.
+    @State private var aiSidebar: AIStore
 
     init() {
         Signposts.launchStep("FolioApp init")
         Signposts.appDidStart()
+        let store = AppStore()
+        let ai = AIConfiguration()
+        _store = State(initialValue: store)
+        _ai = State(initialValue: ai)
+        _aiSidebar = State(initialValue: AIStore(store: store, configuration: ai))
     }
 
     var body: some Scene {
@@ -21,6 +28,7 @@ struct FolioApp: App {
                 .environment(store)
                 .environment(preview)
                 .environment(ai)
+                .environment(aiSidebar)
                 .task {
                     appDelegate.store = store
                     Signposts.launchStep("window task: launch()")
@@ -55,6 +63,10 @@ struct FolioApp: App {
                         .keyboardShortcut(KeyEquivalent(mode.shortcut))
                         .disabled(store.openNote == nil)
                 }
+                Divider()
+                Button(aiSidebar.isPresented ? "隐藏 AI 侧栏" : "显示 AI 侧栏") { aiSidebar.toggle() }
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                    .disabled(!aiSidebar.isAvailable)
                 Divider()
             }
         }

@@ -183,6 +183,7 @@ struct ErrorTests {
         let conversation = anthropicConversation(transport)
 
         await conversation.summarize()?.value
+        #expect(conversation.canRetry)
         await conversation.retry()?.value
 
         #expect(conversation.messages.map(\.text) == [conversation.messages[0].text, "总结如下"])
@@ -195,8 +196,23 @@ struct ErrorTests {
     func retryNeedsAFailedReply() async {
         let conversation = anthropicConversation(FakeTransport([.sse(Recording.anthropic(["好"]))]))
 
+        #expect(!conversation.canRetry)
         #expect(conversation.retry() == nil)
         await conversation.ask("问")?.value
+        #expect(!conversation.canRetry)
         #expect(conversation.retry() == nil)
+    }
+
+    @Test("Note 在下载时不能重试")
+    func retryNeedsTheNote() async {
+        let transport = FakeTransport([.error(500, "{}")])
+        let conversation = anthropicConversation(transport)
+
+        await conversation.summarize()?.value
+        conversation.isDownloading = true
+
+        #expect(!conversation.canRetry)
+        #expect(conversation.retry() == nil)
+        #expect(transport.requests.count == 1)
     }
 }
