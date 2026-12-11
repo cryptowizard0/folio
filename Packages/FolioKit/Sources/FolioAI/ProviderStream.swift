@@ -49,7 +49,7 @@ private final class ProviderStream<Decoder: ProviderEventDecoder>: @unchecked Se
             return try await produce()
         } catch {
             finished = true
-            throw Self.translate(error)
+            throw providerError(error)
         }
     }
 
@@ -99,14 +99,15 @@ private final class ProviderStream<Decoder: ProviderEventDecoder>: @unchecked Se
         cancelRequest = response.cancel
         return response.body.makeAsyncIterator()
     }
+}
 
-    private static func translate(_ error: Error) -> Error {
-        if error is CancellationError || Task.isCancelled { return CancellationError() }
-        switch error {
-        case let error as LLMError: return error
-        case let error as URLError: return error.code == .cancelled ? CancellationError() : LLMError.network(error)
-        default: return LLMError.invalidResponse(String(describing: error))
-        }
+/// Any failure while talking to a provider, as callers see it: `LLMError`, or `CancellationError`.
+func providerError(_ error: Error) -> Error {
+    if error is CancellationError || Task.isCancelled { return CancellationError() }
+    switch error {
+    case let error as LLMError: return error
+    case let error as URLError: return error.code == .cancelled ? CancellationError() : LLMError.network(error)
+    default: return LLMError.invalidResponse(String(describing: error))
     }
 }
 

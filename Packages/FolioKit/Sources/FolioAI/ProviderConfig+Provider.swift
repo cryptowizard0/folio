@@ -42,7 +42,7 @@ extension ProviderConfig {
     }
 
     /// The base URL to hand the provider: the kind's default when none is given.
-    private func endpoint() throws(ProviderConfigError) -> URL {
+    fileprivate func endpoint() throws(ProviderConfigError) -> URL {
         var text = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
         if text.isEmpty {
@@ -58,7 +58,7 @@ extension ProviderConfig {
         return url
     }
 
-    private func usableKey(_ apiKey: String?) throws(ProviderConfigError) -> String {
+    fileprivate func usableKey(_ apiKey: String?) throws(ProviderConfigError) -> String {
         let key = (apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if kind.requiresAPIKey, key.isEmpty { throw .missingAPIKey }
         return key
@@ -75,6 +75,24 @@ extension ProviderSettings {
     public func makeProvider(_ providerID: UUID, transport: any HTTPTransport = URLSessionTransport()) throws -> any LLMProvider {
         guard let config = provider(providerID) else { throw ProviderConfigError.unknownProvider }
         return try config.makeProvider(apiKey: apiKey(for: providerID), transport: transport)
+    }
+}
+
+/// The models a provider entry offers, asked of the service itself. Only the entry's credentials are sent.
+public enum ModelList {
+    /// Model IDs: OpenAI-compatible services' sorted alphabetically, Anthropic's in its own order (newest first).
+    /// Throws `ProviderConfigError` (nothing sent), `LLMError`, or `CancellationError`. The entry needn't have a
+    /// default model yet.
+    public static func fetch(_ config: ProviderConfig, apiKey: String?,
+                             transport: any HTTPTransport = URLSessionTransport()) async throws -> [String] {
+        let baseURL = try config.endpoint()
+        let key = try config.usableKey(apiKey)
+        switch config.kind {
+        case .anthropic:
+            return try await AnthropicProvider(apiKey: key, baseURL: baseURL, transport: transport).models()
+        case .openAICompatible:
+            return try await OpenAICompatibleProvider(baseURL: baseURL, apiKey: key, transport: transport).models()
+        }
     }
 }
 
