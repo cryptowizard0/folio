@@ -57,6 +57,10 @@ extension FakeTransport.Reply {
         .response(status: 200, headers: ["content-type": "text/event-stream"], body: body, chunkSize: chunkSize)
     }
 
+    static func json(_ body: String, chunkSize: Int = 64) -> Self {
+        .response(status: 200, headers: ["content-type": "application/json"], body: body, chunkSize: chunkSize)
+    }
+
     static func error(_ status: Int, _ body: String, headers: [String: String] = [:]) -> Self {
         .response(status: status, headers: headers, body: body, chunkSize: 1024)
     }

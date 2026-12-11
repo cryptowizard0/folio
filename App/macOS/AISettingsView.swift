@@ -18,7 +18,7 @@ struct AISettingsView: View {
         Form {
             Section {
                 if ai.providers.isEmpty {
-                    Text("还没有模型服务。添加一个，填上模型 ID 和 API key，就能在笔记旁边用 AI 总结、解释和提问。")
+                    Text("还没有模型服务。添加一个，填上 API key 并选好模型，就能在笔记旁边用 AI 总结、解释和提问。")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -67,7 +67,8 @@ struct AISettingsView: View {
     }
 
     private func add(_ kind: ProviderConfig.Kind) {
-        let config = ProviderConfig(name: kind.displayName, kind: kind, defaultModel: kind.modelPresets.first ?? "")
+        // No model yet: the service's list is fetched once the entry is saved, and its first model filled in.
+        let config = ProviderConfig(name: kind.displayName, kind: kind, defaultModel: "")
         editing = Draft(config: config, apiKey: "", isNew: true)
     }
 }
@@ -141,7 +142,7 @@ private struct ProviderEditor: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ModelField(title: "默认模型", model: $draft.config.defaultModel, presets: draft.config.kind.modelPresets)
+            ModelField(title: "默认模型", model: $draft.config.defaultModel, providerID: draft.isNew ? nil : saved.config.id)
             VStack(alignment: .leading, spacing: 4) {
                 SecureField("API key", text: $draft.apiKey,
                             prompt: Text(draft.config.kind.requiresAPIKey ? "必填" : "可以留空（本地模型）"))
@@ -181,6 +182,11 @@ private struct ProviderEditor: View {
             testTask?.cancel()
             test = .idle
         }
+        .onAppear {
+            // Selecting a saved entry fetches its model list (unless it's cached).
+            if !draft.isNew { ai.loadModels(for: saved.config.id) }
+        }
+        .onChange(of: ai.providers) { adoptFilledModel() }
         .onDisappear { testTask?.cancel() }
         .confirmationDialog("删除「\(saved.config.name)」？", isPresented: $isConfirmingDelete) {
             Button("删除", role: .destructive, action: delete)
@@ -217,8 +223,24 @@ private struct ProviderEditor: View {
 
     private var isDirty: Bool { draft.isNew || draft != saved }
 
+    /// What keeps the draft from being saved. A new entry may be saved without a model: its first fetched model is
+    /// filled in.
     private var problem: String? {
-        draft.config.problem(apiKey: draft.apiKey).map { userMessage(for: $0) }
+        let problem = draft.config.problem(apiKey: draft.apiKey)
+        if draft.isNew, problem == .missingModel { return nil }
+        return problem.map { userMessage(for: $0) }
+    }
+
+    /// The entry was saved without a model and the first fetched model has been filled in (`ModelCatalog`): show it.
+    private func adoptFilledModel() {
+        guard !draft.isNew, saved.config.defaultModel.isEmpty, let stored = ai.settings.provider(saved.config.id),
+              !stored.defaultModel.isEmpty else { return }
+        var filled = saved
+        filled.config.defaultModel = stored.defaultModel
+        if draft.config.defaultModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            draft.config.defaultModel = stored.defaultModel
+        }
+        onSaved(filled)
     }
 
     private func runTest() {
@@ -250,6 +272,8 @@ private struct ProviderEditor: View {
                 config: config, apiKey: draft.apiKey.trimmingCharacters(in: .whitespacesAndNewlines), isNew: false)
             draft = saved
             onSaved(saved)
+            // A changed key, base URL or kind dropped the cached list; fetch the one that goes with what was saved.
+            ai.loadModels(for: config.id)
         } catch {
             saveError = "没能保存：\(error.localizedDescription)"
         }
@@ -285,45 +309,89 @@ private struct DefaultModelSection: View {
                 }
             }
             if let choice, let provider = ai.settings.provider(choice.providerID) {
-                ModelField(title: "模型", model: $model, presets: provider.kind.modelPresets, onCommit: {
+                ModelField(title: "模型", model: $model, providerID: provider.id, onCommit: {
                     ai.settings.setDefault(ModelChoice(providerID: choice.providerID, model: model))
                 })
             }
+        }
+        .task(id: choice?.providerID) {
+            if let id = choice?.providerID { ai.loadModels(for: id) }
         }
         .onAppear { model = ai.defaultChoice?.model ?? "" }
         .onChange(of: ai.defaultChoice) { model = ai.defaultChoice?.model ?? "" }
     }
 }
 
-/// A model ID typed by hand, with common presets in a menu next to it.
+/// A model ID typed by hand, or picked from the provider's model list (fetched from the service) in a menu next to it.
+/// 「刷新」 fetches the list again; a failed fetch is explained under the field, with 「重试」.
 private struct ModelField: View {
+    @Environment(AIConfiguration.self) private var ai
     let title: String
     @Binding var model: String
-    let presets: [String]
-    /// Called when the field loses focus or Return is pressed, and when a preset is picked. `nil`: the binding is all.
+    /// The saved entry whose list to offer; `nil` for an entry not saved yet (its list is fetched once it is).
+    let providerID: UUID?
+    /// Called when the field loses focus or Return is pressed, and when a model is picked. `nil`: the binding is all.
     var onCommit: (() -> Void)?
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
-            TextField(title, text: $model, prompt: Text(presets.first ?? ""))
-                .autocorrectionDisabled()
-                .focused($isFocused)
-                .onSubmit { onCommit?() }
-                .onChange(of: isFocused) { if !isFocused { onCommit?() } }
-            Menu {
-                ForEach(presets, id: \.self) { preset in
-                    Button(preset) {
-                        model = preset
-                        onCommit?()
+        let list = providerID.flatMap { ai.modelList(for: $0) }
+        let models = providerID.map { ai.models(for: $0, including: [model]) } ?? []
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                TextField(title, text: $model, prompt: Text(list?.models?.first ?? "模型 ID"))
+                    .autocorrectionDisabled()
+                    .focused($isFocused)
+                    .onSubmit { onCommit?() }
+                    .onChange(of: isFocused) { if !isFocused { onCommit?() } }
+                Menu {
+                    ForEach(models, id: \.self) { option in
+                        Button(option) {
+                            model = option
+                            onCommit?()
+                        }
+                    }
+                    if list?.models?.isEmpty == true {
+                        Text("服务商没有列出模型").foregroundStyle(.secondary)
+                    }
+                } label: {
+                    Image(systemName: "list.bullet")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(models.isEmpty)
+                .help("服务商提供的模型")
+                if let providerID {
+                    if list?.isLoading == true {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button {
+                            ai.loadModels(for: providerID, force: true)
+                        } label: {
+                            Label("刷新", systemImage: "arrow.clockwise")
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("刷新模型列表")
                     }
                 }
-            } label: {
-                Image(systemName: "list.bullet")
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("常用模型")
+            if providerID == nil {
+                Text("保存后会从服务商获取模型列表，也可以直接填写模型 ID。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if let message = list?.errorMessage, list?.isLoading == false {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Label {
+                        Text("没能获取模型列表：\(message)").textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                    Button("重试") { if let providerID { ai.loadModels(for: providerID, force: true) } }
+                        .buttonStyle(.link)
+                }
+                .font(.caption)
+            }
         }
     }
 }

@@ -21,6 +21,22 @@ public struct OpenAICompatibleProvider: LLMProvider {
         OpenAIDecoder.makeStream(transport: transport, request: urlRequest(for: request), decoder: OpenAIDecoder())
     }
 
+    /// The IDs of the models the service offers (`GET models`), sorted alphabetically. Unfiltered: services mix chat
+    /// models with others (embeddings, images) and don't mark which is which in a common way.
+    public func models() async throws -> [String] {
+        var request = URLRequest(url: baseURL.appending(path: "models"))
+        request.httpMethod = "GET"
+        if !apiKey.isEmpty { request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "authorization") }
+        request.setValue("application/json", forHTTPHeaderField: "accept")
+        let list = try await OpenAIDecoder.fetchJSON(ModelPage.self, request, transport: transport)
+        return Set(list.data.map(\.id)).sorted()
+    }
+
+    private struct ModelPage: Decodable {
+        struct Model: Decodable { var id: String }
+        var data: [Model]
+    }
+
     private func urlRequest(for request: ChatRequest) -> URLRequest {
         var urlRequest = URLRequest(url: baseURL.appending(path: "chat/completions"))
         urlRequest.httpMethod = "POST"

@@ -22,11 +22,42 @@ public struct AnthropicProvider: LLMProvider {
         AnthropicDecoder.makeStream(transport: transport, request: urlRequest(for: request), decoder: AnthropicDecoder())
     }
 
+    /// The IDs of the models the API offers, newest first as it lists them. Follows the pages to the end.
+    public func models() async throws -> [String] {
+        var models: [String] = []
+        var afterID: String?
+        // A bound, so a gateway that keeps answering `has_more` can't loop forever.
+        for _ in 0 ..< 50 {
+            var query = [URLQueryItem(name: "limit", value: "1000")]
+            if let afterID { query.append(URLQueryItem(name: "after_id", value: afterID)) }
+            var request = URLRequest(url: baseURL.appending(path: "v1/models").appending(queryItems: query))
+            request.httpMethod = "GET"
+            setHeaders(on: &request)
+            request.setValue("application/json", forHTTPHeaderField: "accept")
+            let page = try await AnthropicDecoder.fetchJSON(ModelPage.self, request, transport: transport)
+            models += page.data.map(\.id)
+            guard page.has_more == true, let next = page.last_id, next != afterID else { break }
+            afterID = next
+        }
+        return models
+    }
+
+    private struct ModelPage: Decodable {
+        struct Model: Decodable { var id: String }
+        var data: [Model]
+        var has_more: Bool?
+        var last_id: String?
+    }
+
+    private func setHeaders(on request: inout URLRequest) {
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+    }
+
     private func urlRequest(for request: ChatRequest) -> URLRequest {
         var urlRequest = URLRequest(url: baseURL.appending(path: "v1/messages"))
         urlRequest.httpMethod = "POST"
-        urlRequest.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        urlRequest.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        setHeaders(on: &urlRequest)
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
         urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
         var body: [String: Any] = [
