@@ -120,13 +120,13 @@ public final class Conversation {
     @discardableResult
     public func summarize() -> Task<Void, Never>? {
         guard canSummarize else { return nil }
-        return send(.summarize, text: Prompt.summarize)
+        return send(.summarize, text: Prompt.summarize, marking: nil)
     }
 
     @discardableResult
     public func explainSelection() -> Task<Void, Never>? {
         guard canExplainSelection, let selectedText else { return nil }
-        return send(.explainSelection(selectedText), text: Prompt.explain(selectedText))
+        return send(.explainSelection(selectedText), text: Prompt.explain(selectedText), marking: selection)
     }
 
     /// The first question, or a follow-up.
@@ -134,7 +134,18 @@ public final class Conversation {
     public func ask(_ question: String) -> Task<Void, Never>? {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canAsk, !question.isEmpty else { return nil }
-        return send(.question, text: question)
+        return send(.question, text: question, marking: nil)
+    }
+
+    /// Sends the question of a failed reply again.
+    @discardableResult
+    public func retry() -> Task<Void, Never>? {
+        guard canAsk, messages.count >= 2, case .failed? = messages.last?.status else { return nil }
+        let question = messages[messages.count - 2]
+        messages.removeLast(2)
+        var marking: NSRange?
+        if case let .explainSelection(selected) = question.kind, selectedText == selected { marking = selection }
+        return send(question.kind, text: question.text, marking: marking)
     }
 
     /// Stops the reply being streamed, keeping what has arrived.
@@ -181,13 +192,12 @@ public final class Conversation {
         return history
     }
 
-    private func send(_ kind: ConversationMessage.Kind, text: String) -> Task<Void, Never> {
+    /// - Parameter marking: The selection to mark in the note if this message starts the conversation.
+    private func send(_ kind: ConversationMessage.Kind, text: String, marking: NSRange?) -> Task<Void, Never> {
         let history = history
         let isFirstTurn = history.isEmpty
         if isFirstTurn {
-            var marked: NSRange?
-            if case .explainSelection = kind { marked = selection }
-            snapshot = Snapshot(note: note, system: Prompt.system(for: note, marking: marked))
+            snapshot = Snapshot(note: note, system: Prompt.system(for: note, marking: marking))
             usedSelectionOnlyFallback = false
         }
         append(.user, kind, text: text)
