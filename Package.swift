@@ -26,6 +26,7 @@ let package = Package(
                 .product(name: "FolioCore", package: "FolioKit"),
                 .product(name: "FolioEditor", package: "FolioKit"),
                 .product(name: "FolioReader", package: "FolioKit"),
+                .product(name: "FolioAI", package: "FolioKit"),
             ],
             // Not the repo root (#15): SwiftPM walks a target's whole directory to notice new files, and `exclude`
             // doesn't stop that walk. From the root it reached Xcode's build/ and Packages/*/.build, whose GRDB

@@ -29,7 +29,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: FolioKit
-        products: [FolioCore, FolioEditor, FolioReader]
+        products: [FolioCore, FolioEditor, FolioReader, FolioAI]
       # The unsandboxed `folio` CLI (spec #16, ADR 0002) → Folio.app/Contents/MacOS/folio.
       - target: FolioCLIMain
         embed: true
