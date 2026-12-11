@@ -47,7 +47,7 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
         case let .failure(error):
             throw error
         case let .live(live):
-            return HTTPStreamResponse(status: 200, headers: [:], body: live.stream)
+            return HTTPStreamResponse(status: 200, headers: [:], body: live.stream, cancel: { live.finish() })
         }
     }
 }
@@ -78,6 +78,8 @@ final class LiveBody: @unchecked Sendable {
     }
 
     func send(_ text: String) { continuation.yield(Data(text.utf8)) }
+
+    func finish() { continuation.finish() }
 
     /// Whether whoever was reading the body let go of it (the underlying request was torn down).
     var wasTerminated: Bool { lock.withLock { terminated } }

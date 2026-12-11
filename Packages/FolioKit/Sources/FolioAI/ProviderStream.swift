@@ -28,6 +28,7 @@ private final class ProviderStream<Decoder: ProviderEventDecoder>: @unchecked Se
     private var decoder: Decoder
     private var parser = ServerSentEventParser()
     private var body: AsyncThrowingStream<Data, Error>.AsyncIterator?
+    private var cancelRequest: (@Sendable () -> Void)?
     private var pending: [ChatEvent] = []
     private var finished = false
 
@@ -35,6 +36,12 @@ private final class ProviderStream<Decoder: ProviderEventDecoder>: @unchecked Se
         self.transport = transport
         self.request = request
         self.decoder = decoder
+    }
+
+    /// The consumer let go of the stream (finished, failed, or its task was cancelled between two reads, when no
+    /// read is in flight to notice): make sure the request doesn't keep running.
+    deinit {
+        cancelRequest?()
     }
 
     func next() async throws -> ChatEvent? {
@@ -89,6 +96,7 @@ private final class ProviderStream<Decoder: ProviderEventDecoder>: @unchecked Se
             try Task.checkCancellation()
             throw Decoder.error(status: response.status, headers: response.headers, body: data)
         }
+        cancelRequest = response.cancel
         return response.body.makeAsyncIterator()
     }
 

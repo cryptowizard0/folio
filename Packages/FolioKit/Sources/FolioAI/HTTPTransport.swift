@@ -11,13 +11,17 @@ public struct HTTPStreamResponse: Sendable {
     public var status: Int
     /// Header names in lower case.
     public var headers: [String: String]
-    /// The body in chunks as they arrive. Reading it in the caller's task; cancelling that task ends the request.
+    /// The body in chunks as they arrive. Cancelling the task reading it ends the request.
     public var body: AsyncThrowingStream<Data, Error>
+    /// Ends the request when the reader gives up on the body without reading it to the end.
+    public var cancel: @Sendable () -> Void
 
-    public init(status: Int, headers: [String: String], body: AsyncThrowingStream<Data, Error>) {
+    public init(status: Int, headers: [String: String], body: AsyncThrowingStream<Data, Error>,
+                cancel: @escaping @Sendable () -> Void = {}) {
         self.status = status
         self.headers = Dictionary(headers.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { $1 })
         self.body = body
+        self.cancel = cancel
     }
 }
 
@@ -36,10 +40,12 @@ public struct URLSessionTransport: HTTPTransport {
         for case let (name as String, value as String) in http.allHeaderFields {
             headers[name.lowercased()] = value
         }
+        let task = bytes.task
         let reader = LineChunkReader(bytes.makeAsyncIterator())
         // `unfolding` reads in the consumer's task, so cancelling it cancels the URLSession task too.
         return HTTPStreamResponse(status: http.statusCode, headers: headers,
-                                  body: AsyncThrowingStream(unfolding: { try await reader.next() }))
+                                  body: AsyncThrowingStream(unfolding: { try await reader.next() }),
+                                  cancel: { task.cancel() })
     }
 }
 
