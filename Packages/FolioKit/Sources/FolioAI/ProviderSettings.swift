@@ -53,15 +53,6 @@ extension ProviderConfig.Kind {
 
     /// Anthropic always wants a key; OpenAI-compatible services may not (a local model).
     public var requiresAPIKey: Bool { self == .anthropic }
-
-    /// Common model IDs offered next to the model field; any other ID can be typed (services list their models in
-    /// different formats, so nothing is fetched).
-    public var modelPresets: [String] {
-        switch self {
-        case .anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]
-        case .openAICompatible: ["gpt-5", "gpt-5-mini", "deepseek-chat", "deepseek-reasoner"]
-        }
-    }
 }
 
 /// A provider entry and a model ID: what a request is sent to.
