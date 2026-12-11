@@ -26,6 +26,17 @@ public struct ProviderConfig: Codable, Identifiable, Sendable, Hashable {
     }
 }
 
+extension ProviderConfig.Kind {
+    /// Common model IDs offered next to the model field; any other ID can be typed (services list their models in
+    /// different formats, so nothing is fetched).
+    public var modelPresets: [String] {
+        switch self {
+        case .anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]
+        case .openAICompatible: ["gpt-5", "gpt-5-mini", "deepseek-chat", "deepseek-reasoner"]
+        }
+    }
+}
+
 /// A provider entry and a model ID: what a request is sent to.
 public struct ModelChoice: Codable, Sendable, Hashable {
     public var providerID: UUID

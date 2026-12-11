@@ -22,10 +22,8 @@ public struct FileAPIKeyStore: APIKeyStore {
     }
 
     /// `Application Support/Folio/AI Keys`: in the app's sandbox container, never synced.
-    public static func defaultDirectory() throws -> URL {
-        let support = try FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        return support.appending(path: "Folio/AI Keys", directoryHint: .isDirectory)
+    public static var defaultDirectory: URL {
+        URL.applicationSupportDirectory.appending(path: "Folio/AI Keys", directoryHint: .isDirectory)
     }
 
     public func key(for providerID: UUID) throws -> String? {

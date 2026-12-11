@@ -7,6 +7,8 @@ struct FolioApp: App {
     @State private var store = AppStore()
     /// The preview. Its web view is created the first time a Note is shown in Preview or Split, not at launch.
     @State private var preview = PreviewController()
+    /// The AI providers and the global default (Settings › AI; read by the AI sidebar).
+    @State private var ai = AIConfiguration()
 
     init() {
         Signposts.launchStep("FolioApp init")
@@ -18,6 +20,7 @@ struct FolioApp: App {
             RootView()
                 .environment(store)
                 .environment(preview)
+                .environment(ai)
                 .task {
                     appDelegate.store = store
                     Signposts.launchStep("window task: launch()")
@@ -59,6 +62,7 @@ struct FolioApp: App {
         Settings {
             SettingsView()
                 .environment(store)
+                .environment(ai)
         }
     }
 }
